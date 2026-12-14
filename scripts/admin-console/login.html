@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>登录 · Firefly 配置控制台</title>
+<style>
+	:root { --bg:#0d1117; --panel:#151b23; --border:#263140; --text:#e6edf3; --muted:#8b98a9; --accent:#4aa8ff; --danger:#f85149; }
+	* { box-sizing: border-box; }
+	html,body { height:100%; margin:0; }
+	body { background:radial-gradient(1200px 600px at 50% -10%, #17223a, var(--bg)); color:var(--text);
+		font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+		display:flex; align-items:center; justify-content:center; }
+	.card { width:min(380px,92vw); background:var(--panel); border:1px solid var(--border); border-radius:16px; padding:28px 26px; box-shadow:0 20px 60px rgba(0,0,0,.45); }
+	.brand { display:flex; align-items:center; gap:9px; font-weight:700; font-size:16px; margin-bottom:4px; }
+	.brand .dot { width:9px; height:9px; border-radius:50%; background:var(--accent); box-shadow:0 0 12px var(--accent); }
+	.sub { color:var(--muted); font-size:12.5px; margin-bottom:22px; }
+	label { display:block; font-size:12.5px; color:var(--muted); margin:14px 0 6px; }
+	input { width:100%; padding:10px 12px; background:#0f1620; color:var(--text); border:1px solid var(--border); border-radius:9px; font-size:14px; outline:none; }
+	input:focus { border-color:var(--accent); }
+	button { width:100%; margin-top:22px; padding:11px; border:none; border-radius:9px; background:var(--accent); color:#fff; font-size:14px; font-weight:600; cursor:pointer; }
+	button:disabled { opacity:.6; cursor:not-allowed; }
+	.err { margin-top:12px; color:var(--danger); font-size:13px; min-height:18px; }
+	.hint { margin-top:18px; color:var(--muted); font-size:11.5px; text-align:center; }
+</style>
+</head>
+<body>
+	<form class="card" id="form" autocomplete="off">
+		<div class="brand"><span class="dot"></span> Firefly 配置控制台</div>
+		<div class="sub">请登录后继续（仅本地开发环境）</div>
+		<label for="u">账号</label>
+		<input id="u" name="username" type="text" required autofocus />
+		<label for="p">密码</label>
+		<input id="p" name="password" type="password" required />
+		<button type="submit" id="btn">登录</button>
+		<div class="err" id="err"></div>
+		<div class="hint">账号密码由项目维护者在 scripts/admin-console/auth.mjs 中配置</div>
+	</form>
+	<script>
+		const form = document.getElementById("form");
+		const err = document.getElementById("err");
+		const btn = document.getElementById("btn");
+		form.addEventListener("submit", async (e) => {
+			e.preventDefault();
+			err.textContent = "";
+			btn.disabled = true;
+			try {
+				const res = await fetch("/__admin/api/login", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({
+						username: document.getElementById("u").value,
+						password: document.getElementById("p").value,
+					}),
+				});
+				const data = await res.json();
+				if (!data.ok) throw new Error(data.error || "登录失败");
+				location.href = "/__admin";
+			} catch (e2) {
+				err.textContent = e2.message || "登录失败";
+				btn.disabled = false;
+			}
+		});
+	</script>
+</body>
+</html>
