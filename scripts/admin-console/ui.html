@@ -1635,7 +1635,8 @@
 			cover.style.visibility = "hidden";
 		}
 		const audio = $("musicAudio");
-		audio.src = it.url;
+		audio.onerror = () => toast("音频加载失败：该歌曲可能受版权或地区限制，换一首试试", "err");
+		audio.src = "/__admin/api/music/audio?src=" + encodeURIComponent(it.url);
 		audio.play().catch((e) => toast("播放失败：" + e.message, "err"));
 		await loadLyric(it);
 	}

@@ -14,6 +14,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { Readable } from "node:stream";
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { getModule, listModules } from "./registry.mjs";
@@ -460,6 +461,17 @@ function parseNeteaseId(input) {
 	return m ? m[1] : "";
 }
 
+/** 把 Meting 的 type=url 接口链接换成网易云外链（浏览器可直接播放，支持拖动） */
+function resolveAudioUrl(u) {
+	const s = String(u || "").trim();
+	if (!s) return s;
+	if (/[?&]type=url\b/.test(s)) {
+		const id = /[?&]id=(\d+)/.exec(s)?.[1];
+		if (id) return `https://music.163.com/song/media/outer/url?id=${id}.mp3`;
+	}
+	return s;
+}
+
 async function loadMusicPlaylist() {
 	const cfg = readModuleValue(MUSIC_CONFIG, "musicPlayerConfig");
 	const m = cfg.meting || {};
@@ -485,7 +497,7 @@ async function loadMusicPlaylist() {
 				.map((x) => ({
 					name: x.name || x.title || "未知歌曲",
 					artist: Array.isArray(x.artist) ? x.artist.join(" / ") : x.artist || x.author || x.singer || "",
-					url: x.url || "",
+					url: resolveAudioUrl(x.url),
 					cover: x.pic || x.cover || "",
 					lrc: x.lrc || x.lyric || "",
 				}))
@@ -1070,6 +1082,40 @@ export function adminConsole() {
 						} catch (e) {
 							return sendJson(res, 200, { ok: false, error: String(e?.message || e) });
 						}
+					}
+
+					// ── 音乐：音频代理（网易云直链需要 Referer，且支持 Range 拖动）──
+					if (p === "/__admin/api/music/audio") {
+						const src = url.searchParams.get("src") || "";
+						if (!/^https?:\/\//i.test(src)) return sendJson(res, 400, { ok: false, error: "非法音频地址" });
+						const headers = {
+							"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36",
+							Referer: "https://music.163.com/",
+						};
+						if (req.headers.range) headers.Range = req.headers.range;
+						let up;
+						try {
+							up = await fetch(src, { headers, redirect: "follow" });
+						} catch (e) {
+							return sendJson(res, 502, { ok: false, error: "音频拉取失败：" + String(e?.message || e) });
+						}
+						if (!up.ok) {
+							return sendJson(res, 502, { ok: false, error: "音频源返回 " + up.status + "（可能受版权/地区限制）" });
+						}
+						res.statusCode = up.status === 206 ? 206 : 200;
+						res.setHeader("Content-Type", up.headers.get("content-type") || "audio/mpeg");
+						res.setHeader("Accept-Ranges", "bytes");
+						const cr = up.headers.get("content-range");
+						if (cr) res.setHeader("Content-Range", cr);
+						const cl = up.headers.get("content-length");
+						if (cl) res.setHeader("Content-Length", cl);
+						res.setHeader("Cache-Control", "no-store");
+						if (req.method === "HEAD") {
+							res.end();
+							return;
+						}
+						Readable.fromWeb(up.body).pipe(res);
+						return;
 					}
 
 					// ── 音乐：歌词（远端 URL / public 绝对路径 / 内联 LRC）──
