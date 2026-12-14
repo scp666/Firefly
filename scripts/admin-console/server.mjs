@@ -36,6 +36,9 @@ const PROJECT_ROOT = path.resolve(__dirname, "../..");
 const CONFIG_DIR = path.join(PROJECT_ROOT, "src", "config");
 const POSTS_DIR = path.join(PROJECT_ROOT, "src", "content", "posts");
 const DYNAMIC_DIR = path.join(PROJECT_ROOT, "src", "content", "dynamic");
+const ARCHIVE_DIR = path.join(PROJECT_ROOT, "archive");
+const ARCHIVE_POSTS_DIR = path.join(ARCHIVE_DIR, "posts");
+const ARCHIVE_DYNAMIC_DIR = path.join(ARCHIVE_DIR, "dynamic");
 const PUBLIC_DIR = path.join(PROJECT_ROOT, "public");
 const UPLOAD_DIR = path.join(PUBLIC_DIR, "uploads");
 const ALLOWED_UPLOAD_EXT = new Set([
@@ -201,6 +204,10 @@ const CONTENT_TYPES = {
 	post: { dir: POSTS_DIR, prefix: "src/content/posts" },
 	dynamic: { dir: DYNAMIC_DIR, prefix: "src/content/dynamic" },
 };
+const ARCHIVE_TYPES = {
+	post: { dir: ARCHIVE_POSTS_DIR, prefix: "archive/posts" },
+	dynamic: { dir: ARCHIVE_DYNAMIC_DIR, prefix: "archive/dynamic" },
+};
 
 function unquoteYaml(s) {
 	if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
@@ -277,8 +284,8 @@ function serializeDynamic(f) {
 	return head.join("\n");
 }
 
-function listContent(type) {
-	const cfg = CONTENT_TYPES[type];
+function listOne(type, archived) {
+	const cfg = archived ? ARCHIVE_TYPES[type] : CONTENT_TYPES[type];
 	if (!cfg || !fs.existsSync(cfg.dir)) return [];
 	return fs
 		.readdirSync(cfg.dir)
@@ -288,6 +295,8 @@ function listContent(type) {
 			const { fm, body } = parseFrontmatter(fs.readFileSync(abs, "utf8"));
 			const st = fs.statSync(abs);
 			return {
+				type,
+				archived: !!archived,
 				file: `${cfg.prefix}/${f}`,
 				name: f,
 				title: type === "post" ? fm.title || f.replace(/\.md$/, "") : String(body).replace(/\s+/g, " ").slice(0, 60),
@@ -301,12 +310,17 @@ function listContent(type) {
 				mtime: st.mtimeMs,
 				preview: type === "post" ? `/posts/${f.replace(/\.md$/, "")}/` : "/dynamic/",
 			};
-		})
-		.sort((a, b) => String(b.published).localeCompare(String(a.published)) || b.mtime - a.mtime);
+		});
 }
 
-function contentAbs(type, file) {
-	const cfg = CONTENT_TYPES[type];
+function listContent(type, archived) {
+	const sorted = (arr) => arr.sort((a, b) => String(b.published).localeCompare(String(a.published)) || b.mtime - a.mtime);
+	if (type === "all") return sorted([...listOne("post", archived), ...listOne("dynamic", archived)]);
+	return sorted(listOne(type, archived));
+}
+
+function contentAbs(type, file, archived) {
+	const cfg = archived ? ARCHIVE_TYPES[type] : CONTENT_TYPES[type];
 	if (!cfg) return null;
 	const base = path.basename(String(file || ""));
 	if (!base || !base.endsWith(".md")) return null;
@@ -515,8 +529,9 @@ export function adminConsole() {
 					if (p === "/__admin/api/content/list") {
 						const u = new URL(req.url, "http://localhost");
 						const type = u.searchParams.get("type") || "post";
-						if (!CONTENT_TYPES[type]) return sendJson(res, 400, { ok: false, error: "未知类型" });
-						return sendJson(res, 200, { ok: true, type, items: listContent(type) });
+						const archived = u.searchParams.get("archived") === "1";
+						if (type !== "all" && !CONTENT_TYPES[type]) return sendJson(res, 400, { ok: false, error: "未知类型" });
+						return sendJson(res, 200, { ok: true, type, archived, items: listContent(type, archived) });
 					}
 
 					// ── 内容详情（用于编辑）──
@@ -556,13 +571,41 @@ export function adminConsole() {
 						return sendJson(res, 200, { ok: true, file: `${target.cfg.prefix}/${target.base}` });
 					}
 
-					// ── 删除内容 ──
+					// ── 删除内容（支持归档目录）──
 					if (p === "/__admin/api/content/delete" && req.method === "POST") {
 						const b = await readJson(req);
-						const target = contentAbs(String(b.type || "post"), b.file);
+						const target = contentAbs(String(b.type || "post"), b.file, !!b.archived);
 						if (!target || !fs.existsSync(target.abs)) return sendJson(res, 404, { ok: false, error: "文件不存在" });
 						fs.unlinkSync(target.abs);
 						return sendJson(res, 200, { ok: true, file: `${target.cfg.prefix}/${target.base}` });
+					}
+
+					// ── 归档：移入归档文件夹 ──
+					if (p === "/__admin/api/content/archive" && req.method === "POST") {
+						const b = await readJson(req);
+						const type = String(b.type || "post");
+						const src = contentAbs(type, b.file, false);
+						if (!src || !fs.existsSync(src.abs)) return sendJson(res, 404, { ok: false, error: "文件不存在" });
+						const dst = ARCHIVE_TYPES[type];
+						if (!dst) return sendJson(res, 400, { ok: false, error: "未知类型" });
+						fs.mkdirSync(dst.dir, { recursive: true });
+						const name = uniqueName(dst.dir, src.base.replace(/\.md$/, ""), ".md");
+						fs.renameSync(src.abs, path.join(dst.dir, name));
+						return sendJson(res, 200, { ok: true, file: `${dst.prefix}/${name}` });
+					}
+
+					// ── 恢复：从归档文件夹移回 ──
+					if (p === "/__admin/api/content/restore" && req.method === "POST") {
+						const b = await readJson(req);
+						const type = String(b.type || "post");
+						const src = contentAbs(type, b.file, true);
+						if (!src || !fs.existsSync(src.abs)) return sendJson(res, 404, { ok: false, error: "文件不存在" });
+						const dst = CONTENT_TYPES[type];
+						if (!dst) return sendJson(res, 400, { ok: false, error: "未知类型" });
+						fs.mkdirSync(dst.dir, { recursive: true });
+						const name = uniqueName(dst.dir, src.base.replace(/\.md$/, ""), ".md");
+						fs.renameSync(src.abs, path.join(dst.dir, name));
+						return sendJson(res, 200, { ok: true, file: `${dst.prefix}/${name}` });
 					}
 
 					// ── Git 状态 ──

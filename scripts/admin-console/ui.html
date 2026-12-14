@@ -348,6 +348,7 @@
 			<div class="tabs" id="manageTabs">
 				<button class="tab active" data-tab="post">文章</button>
 				<button class="tab" data-tab="dynamic">动态</button>
+				<button class="tab" data-tab="archive">归档</button>
 				<div class="spacer"></div>
 				<button class="btn primary small" id="manageNew">＋ 新建</button>
 			</div>
@@ -1086,18 +1087,24 @@
 		$("manageMask").classList.add("show");
 		$("manageTabs").querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === manageTab));
 		$("manageNew").textContent = manageTab === "post" ? "＋ 新建文章" : "＋ 新建动态";
+		$("manageNew").style.display = manageTab === "archive" ? "none" : "";
 		loadManageList();
 	}
 	async function loadManageList() {
 		const list = $("manageList");
 		list.innerHTML = '<div class="empty">加载中…</div>';
 		try {
-			const res = await fetch("/__admin/api/content/list?type=" + manageTab);
+			const archived = manageTab === "archive";
+			const qs = archived ? "type=all&archived=1" : "type=" + manageTab;
+			const res = await fetch("/__admin/api/content/list?" + qs);
 			const data = await res.json();
 			if (!data.ok) throw new Error(data.error || "加载失败");
 			const items = data.items || [];
 			if (!items.length) {
-				list.innerHTML = '<div class="empty">暂无内容，点击右上角新建。</div>';
+				list.innerHTML =
+					manageTab === "archive"
+						? '<div class="empty">归档文件夹为空。</div>'
+						: '<div class="empty">暂无内容，点击右上角新建。</div>';
 				return;
 			}
 			list.innerHTML = "";
@@ -1106,19 +1113,29 @@
 				const main = el("div", "mi-main");
 				main.appendChild(el("div", "mi-title", it.title || it.name));
 				const sub = el("div", "mi-sub");
+				if (manageTab === "archive") sub.appendChild(el("span", "badge", it.type === "post" ? "文章" : "动态"));
 				sub.appendChild(el("span", null, it.date || "无日期"));
-				if (manageTab === "post" && it.category) sub.appendChild(el("span", null, "分类：" + it.category));
-				if (manageTab === "post" && it.tags && it.tags.length) sub.appendChild(el("span", null, it.tags.join(" / ")));
+				if (it.type === "post" && it.category) sub.appendChild(el("span", null, "分类：" + it.category));
+				if (it.type === "post" && it.tags && it.tags.length) sub.appendChild(el("span", null, it.tags.join(" / ")));
 				if (it.draft) sub.appendChild(el("span", "badge draft", "草稿"));
 				if (it.pinned) sub.appendChild(el("span", "badge pin", "置顶"));
 				main.appendChild(sub);
 				rowEl.appendChild(main);
 				const act = el("div", "mi-act");
-				const edit = el("button", "btn ghost small", "编辑");
-				edit.addEventListener("click", () => editContent(it));
+				if (manageTab === "archive") {
+					const restore = el("button", "btn ghost small", "恢复");
+					restore.addEventListener("click", () => restoreContent(it));
+					act.appendChild(restore);
+				} else {
+					const edit = el("button", "btn ghost small", "编辑");
+					edit.addEventListener("click", () => editContent(it));
+					const arc = el("button", "btn ghost small", "归档");
+					arc.addEventListener("click", () => archiveContent(it));
+					act.appendChild(edit);
+					act.appendChild(arc);
+				}
 				const del = el("button", "btn ghost small", "删除");
 				del.addEventListener("click", () => deleteContent(it));
-				act.appendChild(edit);
 				act.appendChild(del);
 				rowEl.appendChild(act);
 				list.appendChild(rowEl);
@@ -1145,7 +1162,7 @@
 			const res = await fetch("/__admin/api/content/delete", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ type: manageTab, file: it.name }),
+				body: JSON.stringify({ type: it.type || manageTab, file: it.name, archived: manageTab === "archive" }),
 			});
 			const data = await res.json();
 			if (!data.ok) throw new Error(data.error || "删除失败");
@@ -1153,6 +1170,37 @@
 			loadManageList();
 		} catch (e) {
 			toast("删除失败：" + e.message, "err");
+		}
+	}
+	async function archiveContent(it) {
+		if (!confirm(`将「${it.title || it.name}」移入归档文件夹？归档后不会出现在站点中。`)) return;
+		try {
+			const res = await fetch("/__admin/api/content/archive", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ type: it.type || manageTab, file: it.name }),
+			});
+			const data = await res.json();
+			if (!data.ok) throw new Error(data.error || "归档失败");
+			toast("已归档", "ok");
+			loadManageList();
+		} catch (e) {
+			toast("归档失败：" + e.message, "err");
+		}
+	}
+	async function restoreContent(it) {
+		try {
+			const res = await fetch("/__admin/api/content/restore", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ type: it.type || manageTab, file: it.name }),
+			});
+			const data = await res.json();
+			if (!data.ok) throw new Error(data.error || "恢复失败");
+			toast("已恢复", "ok");
+			loadManageList();
+		} catch (e) {
+			toast("恢复失败：" + e.message, "err");
 		}
 	}
 
