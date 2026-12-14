@@ -302,6 +302,8 @@
 	.music-lyric .ly { transition: color .2s, transform .2s; }
 	.music-lyric .ly.on { color: var(--accent); font-weight: 700; }
 	.music-empty { padding: 22px; text-align: center; color: var(--muted); font-size: 13px; }
+	.music-cfg { border: 1px dashed var(--border); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; display: grid; gap: 4px; }
+	.music-cfg .ext-sub { margin-right: auto; align-self: center; }
 	/* 扩展管理 */
 	.ext-sub { color: var(--muted); font-size: 12px; display: block; margin-top: 2px; }
 	.tax-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 12px; }
@@ -419,9 +421,11 @@
 <div class="modal-mask" id="musicMask">
 	<div class="modal wide">
 		<header><span class="m-title">音乐播放器</span><div class="spacer"></div>
+			<button class="btn ghost small" id="musicCfgBtn">配置</button>
 			<button class="btn ghost small" id="musicRefresh">刷新歌单</button>
 			<button class="btn ghost icon" id="musicClose">✕</button></header>
 		<div class="form-body">
+			<div id="musicCfg" class="music-cfg" style="display:none"></div>
 			<div class="music-top">
 				<img id="musicCover" class="music-cover" alt="" />
 				<div class="music-info">
@@ -1522,6 +1526,109 @@
 		}
 	}
 
+	async function toggleMusicConfig() {
+		const box = $("musicCfg");
+		if (box.style.display !== "none") {
+			box.style.display = "none";
+			return;
+		}
+		box.style.display = "";
+		if (box.dataset.loaded === "1") return;
+		box.innerHTML = '<div class="empty">读取配置…</div>';
+		try {
+			const res = await fetch("/__admin/api/module?key=musicPlayerConfig");
+			const data = await res.json();
+			if (!data.ok || !data.root) throw new Error(data.reason || data.error || "读取失败");
+			renderMusicConfig(buildValue(data.root) || {});
+			box.dataset.loaded = "1";
+		} catch (e) {
+			box.innerHTML = "";
+			box.appendChild(el("div", "notice", "读取音乐配置失败：" + e.message));
+		}
+	}
+
+	function renderMusicConfig(cfg) {
+		const box = $("musicCfg");
+		box.innerHTML = "";
+		const meting = cfg.meting || {};
+		const mkSelect = (pairs, current) => {
+			const s = document.createElement("select");
+			for (const [v, t] of pairs) {
+				const o = document.createElement("option");
+				o.value = v;
+				o.textContent = t;
+				s.appendChild(o);
+			}
+			s.value = current;
+			return s;
+		};
+		const mode = mkSelect([["local", "本地歌单"], ["meting", "Meting 实时歌单"]], cfg.mode === "meting" ? "meting" : "local");
+		const server = mkSelect(
+			[["netease", "网易云音乐"], ["tencent", "QQ音乐"], ["kugou", "酷狗音乐"], ["baidu", "百度音乐"], ["xiami", "虾米音乐"]],
+			meting.server || "netease",
+		);
+		const type = mkSelect(
+			[["playlist", "歌单"], ["album", "专辑"], ["song", "单曲"], ["search", "搜索"], ["artist", "艺术家"]],
+			meting.type || "playlist",
+		);
+		const id = makeInput("text", { placeholder: "歌单 / 专辑 ID 或搜索关键词" });
+		id.value = meting.id || "";
+		const api = makeInput("text", { placeholder: "Meting API 模板，含 :server / :type / :id" });
+		api.value = meting.api || "";
+		const fb = document.createElement("textarea");
+		fb.rows = 3;
+		fb.placeholder = "备用 API，每行一个";
+		fb.value = (Array.isArray(meting.fallbackApis) ? meting.fallbackApis : []).join("\n");
+
+		box.appendChild(row("使用方式", mode));
+		box.appendChild(row("API 模板", api));
+		box.appendChild(grid2(row("音乐平台", server), row("资源类型", type)));
+		box.appendChild(row("歌单 / ID", id));
+		box.appendChild(row("备用 API", fb));
+
+		const bar = el("div");
+		bar.style.cssText = "display:flex;align-items:center;gap:8px;justify-content:flex-end;margin-top:6px";
+		const tip = el("span", "ext-sub", "保存后写回 src/config/musicConfig.ts 并立即刷新歌单");
+		bar.appendChild(tip);
+		const save = el("button", "btn primary small", "保存并刷新");
+		save.addEventListener("click", async () => {
+			save.disabled = true;
+			try {
+				if (mode.value === "meting" && !id.value.trim()) throw new Error("Meting 模式需要填写歌单 / 专辑 ID");
+				if (mode.value === "meting" && !api.value.trim()) throw new Error("Meting 模式需要填写 API 模板");
+				const fallback = fb.value
+					.split(/\r?\n/)
+					.map((s) => s.trim())
+					.filter(Boolean);
+				const ops = [
+					{ op: "set", path: ["mode"], value: mode.value },
+					{ op: "set", path: ["meting", "server"], value: server.value },
+					{ op: "set", path: ["meting", "type"], value: type.value },
+					{ op: "set", path: ["meting", "id"], value: id.value.trim() },
+					{ op: "set", path: ["meting", "api"], value: api.value.trim() },
+					{ op: "set", path: ["meting", "fallbackApis"], value: fallback },
+				];
+				const r = await fetch("/__admin/api/save", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ key: "musicPlayerConfig", ops }),
+				});
+				const d = await r.json();
+				if (!d.ok) throw new Error(d.error || "保存失败");
+				toast("音乐配置已保存", "ok");
+				music.items = [];
+				music.idx = -1;
+				await loadMusic();
+			} catch (e) {
+				toast("保存失败：" + e.message, "err");
+			} finally {
+				save.disabled = false;
+			}
+		});
+		bar.appendChild(save);
+		box.appendChild(bar);
+	}
+
 	async function playMusic(i) {
 		const it = music.items[i];
 		if (!it) return;
@@ -1594,6 +1701,7 @@
 		if (!music.items.length) loadMusic();
 	});
 	$("musicRefresh").addEventListener("click", () => loadMusic());
+	$("musicCfgBtn").addEventListener("click", () => toggleMusicConfig());
 	$("musicClose").addEventListener("click", () => $("musicMask").classList.remove("show"));
 	$("musicMask").addEventListener("click", (e) => { if (e.target === $("musicMask")) $("musicMask").classList.remove("show"); });
 	$("musicAudio").addEventListener("timeupdate", syncLyric);
