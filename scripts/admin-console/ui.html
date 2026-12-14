@@ -316,6 +316,21 @@
 		.music-body { grid-template-columns: 1fr; }
 		.link-row { grid-template-columns: 1fr; }
 	}
+
+	/* 图片投放窗口 */
+	.dropzone { border: 1.5px dashed var(--border); border-radius: 12px; padding: 10px 12px; margin: 14px 0 10px; background: var(--bg); transition: border-color .15s, background .15s; }
+	.dropzone.over { border-color: var(--primary); background: var(--primary-soft); }
+	.dz-hint { font-size: 12.5px; color: var(--muted); text-align: center; padding: 12px 6px; cursor: pointer; user-select: none; }
+	.dropzone.over .dz-hint { color: var(--primary); }
+	.dz-list { display: flex; flex-wrap: wrap; gap: 12px; }
+	.dz-list:empty { display: none; }
+	.dz-item { width: 104px; }
+	.dz-item img { width: 104px; height: 76px; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); cursor: pointer; display: block; }
+	.dz-item img:hover { border-color: var(--primary); box-shadow: var(--shadow-sm); }
+	.dz-item .n { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; }
+	.dz-item .ops { display: flex; gap: 4px; margin-top: 4px; }
+	.dz-item .ops button { flex: 1; font-size: 11px; padding: 3px 0; border-radius: 6px; border: 1px solid var(--border); background: var(--card); color: var(--text); cursor: pointer; }
+	.dz-item .ops button:hover { border-color: var(--primary); color: var(--primary); }
 </style>
 </head>
 <body>
@@ -1003,6 +1018,79 @@
 		return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 	}
 
+	/* ── 图片投放窗口：拖拽 / 点选 / Ctrl+V 粘贴，上传后自动插入正文 ── */
+	function insertAtCursor(ta, text) {
+		const s = ta.selectionStart ?? ta.value.length;
+		const e = ta.selectionEnd ?? s;
+		ta.value = ta.value.slice(0, s) + text + ta.value.slice(e);
+		ta.selectionStart = ta.selectionEnd = s + text.length;
+		ta.focus();
+	}
+	function makeImageDropzone(ta) {
+		const HINT = "将图片拖入此窗口，或点击选择文件；也可在正文里 Ctrl+V 粘贴";
+		const dz = el("div", "dropzone");
+		const hint = el("div", "dz-hint", HINT);
+		const input = document.createElement("input");
+		input.type = "file";
+		input.accept = "image/*";
+		input.multiple = true;
+		input.hidden = true;
+		const list = el("div", "dz-list");
+		dz.append(hint, input, list);
+
+		const insert = (item) => insertAtCursor(ta, "![" + item.name + "](" + item.url + ")");
+		const renderItem = (item) => {
+			const box = el("div", "dz-item");
+			const img = document.createElement("img");
+			img.src = item.url;
+			img.alt = item.name;
+			img.title = "点击插入正文";
+			img.addEventListener("click", () => insert(item));
+			const name = el("div", "n", item.name);
+			name.title = item.name;
+			const ops = el("div", "ops");
+			const bIns = el("button", null, "插入");
+			const bCopy = el("button", null, "复制地址");
+			const bDel = el("button", null, "移除");
+			bIns.type = bCopy.type = bDel.type = "button";
+			bIns.addEventListener("click", () => insert(item));
+			bCopy.addEventListener("click", async () => {
+				try { await navigator.clipboard.writeText(item.url); toast("已复制地址"); }
+				catch { toast("复制失败", "err"); }
+			});
+			bDel.addEventListener("click", () => box.remove());
+			ops.append(bIns, bCopy, bDel);
+			box.append(img, name, ops);
+			list.appendChild(box);
+		};
+		const addFiles = async (files) => {
+			for (const f of Array.from(files || [])) {
+				if (!f.type.startsWith("image/")) { toast("仅支持图片文件", "err"); continue; }
+				hint.textContent = "上传中… " + f.name;
+				try {
+					const r = await uploadFile(f);
+					const item = { url: r.url, name: f.name };
+					renderItem(item);
+					insert(item);
+				} catch (e) {
+					toast("上传失败：" + e.message, "err");
+				}
+				hint.textContent = HINT;
+			}
+			input.value = "";
+		};
+		dz.addEventListener("click", (e) => { if (!e.target.closest(".dz-item")) input.click(); });
+		input.addEventListener("change", () => addFiles(input.files));
+		["dragenter", "dragover"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add("over"); }));
+		["dragleave", "drop"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove("over"); }));
+		dz.addEventListener("drop", (e) => addFiles(e.dataTransfer.files));
+		ta.addEventListener("paste", (e) => {
+			const files = e.clipboardData && e.clipboardData.files;
+			if (files && files.length) { e.preventDefault(); addFiles(files); }
+		});
+		return dz;
+	}
+
 	function openCreate(mode, existing) {
 		create.mode = mode;
 		create.editing = existing || null;
@@ -1042,9 +1130,12 @@
 			body.appendChild(row("标题", title));
 			body.appendChild(row("文件名 / slug", slug));
 			body.appendChild(grid2(row("分类", category), row("标签", tags)));
-			body.appendChild(row("封面图", image));
+			const imageRow = row("封面图", image);
+			attachUploader(imageRow, "image", (url) => { image.value = url; });
+			body.appendChild(imageRow);
 			body.appendChild(row("摘要", desc));
 			body.appendChild(grid2(row("发布日期", date), draft.el));
+			body.appendChild(makeImageDropzone(content));
 			body.appendChild(row("正文", content));
 			build = () => existing ? ({
 				endpoint: "/__admin/api/content/update",
@@ -1084,6 +1175,7 @@
 			const location = makeInput("text", { placeholder: "位置，可留空" });
 			location.value = meta.location || "";
 			const pinned = checkRow("置顶（pinned）", !!meta.pinned);
+			body.appendChild(makeImageDropzone(content));
 			body.appendChild(row("内容", content));
 			body.appendChild(grid2(row("位置", location), pinned.el));
 			build = () => existing ? ({
