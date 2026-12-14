@@ -36,6 +36,15 @@ const PROJECT_ROOT = path.resolve(__dirname, "../..");
 const CONFIG_DIR = path.join(PROJECT_ROOT, "src", "config");
 const POSTS_DIR = path.join(PROJECT_ROOT, "src", "content", "posts");
 const DYNAMIC_DIR = path.join(PROJECT_ROOT, "src", "content", "dynamic");
+const PUBLIC_DIR = path.join(PROJECT_ROOT, "public");
+const UPLOAD_DIR = path.join(PUBLIC_DIR, "uploads");
+const ALLOWED_UPLOAD_EXT = new Set([
+	"jpg", "jpeg", "png", "gif", "webp", "avif", "svg", "ico",
+	"mp3", "ogg", "wav", "flac", "m4a", "aac",
+	"mp4", "webm",
+	"woff2", "woff", "ttf", "otf",
+	"pdf",
+]);
 
 // 读取站点时区（用于动态时间戳），失败则回退上海
 let TZ = "Asia/Shanghai";
@@ -65,7 +74,7 @@ function readBody(req) {
 		let buf = "";
 		req.on("data", (c) => {
 			buf += c;
-			if (buf.length > 5 * 1024 * 1024) reject(new Error("请求体过大"));
+			if (buf.length > 40 * 1024 * 1024) reject(new Error("请求体过大"));
 		});
 		req.on("end", () => resolve(buf));
 		req.on("error", reject);
@@ -184,6 +193,126 @@ function uniqueName(dir, base, ext) {
 		n += 1;
 	}
 	return name;
+}
+
+/* ───────────── 内容（文章/动态）解析 ───────────── */
+
+const CONTENT_TYPES = {
+	post: { dir: POSTS_DIR, prefix: "src/content/posts" },
+	dynamic: { dir: DYNAMIC_DIR, prefix: "src/content/dynamic" },
+};
+
+function unquoteYaml(s) {
+	if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+		if (s[0] === '"') {
+			try {
+				return JSON.parse(s);
+			} catch {
+				return s.slice(1, -1);
+			}
+		}
+		return s.slice(1, -1);
+	}
+	return s;
+}
+
+function parseFrontmatter(raw) {
+	const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(raw);
+	if (!m) return { fm: {}, body: raw };
+	const fm = {};
+	for (const line of m[1].split(/\r?\n/)) {
+		const mm = /^([A-Za-z0-9_]+):\s*(.*)$/.exec(line);
+		if (!mm) continue;
+		const key = mm[1];
+		const val = mm[2].trim();
+		if (val === "") {
+			fm[key] = "";
+		} else if (val === "true" || val === "false") {
+			fm[key] = val === "true";
+		} else if (val.startsWith("[") && val.endsWith("]")) {
+			fm[key] = val
+				.slice(1, -1)
+				.split(",")
+				.map((s) => unquoteYaml(s.trim()))
+				.filter((s) => s !== "");
+		} else {
+			fm[key] = unquoteYaml(val);
+		}
+	}
+	return { fm, body: (m[2] || "").replace(/^\n+/, "").replace(/\n+$/, "") };
+}
+
+function serializePost(f) {
+	const tags = Array.isArray(f.tags)
+		? f.tags
+		: String(f.tags || "")
+				.split(/[,，]/)
+				.map((t) => t.trim())
+				.filter(Boolean);
+	const date = /^\d{4}-\d{2}-\d{2}/.test(String(f.published || "")) ? String(f.published).slice(0, 10) : nowParts(TZ).date;
+	return [
+		"---",
+		`title: ${q(f.title)}`,
+		`published: ${date}`,
+		`description: ${q(f.description || "")}`,
+		`image: ${q(f.image || "")}`,
+		`tags: [${tags.map(q).join(", ")}]`,
+		`category: ${q(f.category || "")}`,
+		`draft: ${f.draft ? "true" : "false"}`,
+		`lang: ${q(f.lang || "")}`,
+		"---",
+		"",
+		String(f.content || ""),
+		"",
+	].join("\n");
+}
+
+function serializeDynamic(f) {
+	const t = nowParts(TZ);
+	const published = String(f.published || "").trim() || `${t.date} ${t.time}`;
+	const head = ["---", `published: ${published}`];
+	if (String(f.location || "").trim()) head.push(`location: ${q(f.location)}`);
+	if (f.pinned) head.push("pinned: true");
+	head.push("---", "", String(f.content || ""), "");
+	return head.join("\n");
+}
+
+function listContent(type) {
+	const cfg = CONTENT_TYPES[type];
+	if (!cfg || !fs.existsSync(cfg.dir)) return [];
+	return fs
+		.readdirSync(cfg.dir)
+		.filter((f) => f.endsWith(".md"))
+		.map((f) => {
+			const abs = path.join(cfg.dir, f);
+			const { fm, body } = parseFrontmatter(fs.readFileSync(abs, "utf8"));
+			const st = fs.statSync(abs);
+			return {
+				file: `${cfg.prefix}/${f}`,
+				name: f,
+				title: type === "post" ? fm.title || f.replace(/\.md$/, "") : String(body).replace(/\s+/g, " ").slice(0, 60),
+				published: String(fm.published || ""),
+				date: String(fm.published || "").slice(0, 10),
+				category: fm.category || "",
+				tags: Array.isArray(fm.tags) ? fm.tags : [],
+				draft: !!fm.draft,
+				location: fm.location || "",
+				pinned: !!fm.pinned,
+				mtime: st.mtimeMs,
+				preview: type === "post" ? `/posts/${f.replace(/\.md$/, "")}/` : "/dynamic/",
+			};
+		})
+		.sort((a, b) => String(b.published).localeCompare(String(a.published)) || b.mtime - a.mtime);
+}
+
+function contentAbs(type, file) {
+	const cfg = CONTENT_TYPES[type];
+	if (!cfg) return null;
+	const base = path.basename(String(file || ""));
+	if (!base || !base.endsWith(".md")) return null;
+	const abs = path.join(cfg.dir, base);
+	if (!abs.startsWith(cfg.dir)) return null;
+	return { abs, base, cfg };
 }
 
 /* ───────────── 插件 ───────────── */
@@ -382,6 +511,60 @@ export function adminConsole() {
 						return sendJson(res, 200, { ok: true, file: `src/content/dynamic/${fileName}`, preview: "/dynamic/" });
 					}
 
+					// ── 内容列表 ──
+					if (p === "/__admin/api/content/list") {
+						const u = new URL(req.url, "http://localhost");
+						const type = u.searchParams.get("type") || "post";
+						if (!CONTENT_TYPES[type]) return sendJson(res, 400, { ok: false, error: "未知类型" });
+						return sendJson(res, 200, { ok: true, type, items: listContent(type) });
+					}
+
+					// ── 内容详情（用于编辑）──
+					if (p === "/__admin/api/content/item") {
+						const u = new URL(req.url, "http://localhost");
+						const type = u.searchParams.get("type") || "post";
+						const target = contentAbs(type, u.searchParams.get("file"));
+						if (!target || !fs.existsSync(target.abs)) return sendJson(res, 404, { ok: false, error: "文件不存在" });
+						const { fm, body } = parseFrontmatter(fs.readFileSync(target.abs, "utf8"));
+						return sendJson(res, 200, {
+							ok: true,
+							type,
+							file: `${target.cfg.prefix}/${target.base}`,
+							meta: fm,
+							content: body,
+						});
+					}
+
+					// ── 更新内容 ──
+					if (p === "/__admin/api/content/update" && req.method === "POST") {
+						const b = await readJson(req);
+						const type = String(b.type || "post");
+						const target = contentAbs(type, b.file);
+						if (!target || !fs.existsSync(target.abs)) return sendJson(res, 404, { ok: false, error: "文件不存在" });
+						let out;
+						if (type === "post") {
+							if (!String(b.title || "").trim()) return sendJson(res, 400, { ok: false, error: "标题不能为空" });
+							const { fm } = parseFrontmatter(fs.readFileSync(target.abs, "utf8"));
+							out = serializePost({ ...fm, ...b, published: b.published || fm.published });
+						} else if (type === "dynamic") {
+							if (!String(b.content || "").trim()) return sendJson(res, 400, { ok: false, error: "动态内容不能为空" });
+							out = serializeDynamic(b);
+						} else {
+							return sendJson(res, 400, { ok: false, error: "未知类型" });
+						}
+						writeFileAtomic(target.abs, out);
+						return sendJson(res, 200, { ok: true, file: `${target.cfg.prefix}/${target.base}` });
+					}
+
+					// ── 删除内容 ──
+					if (p === "/__admin/api/content/delete" && req.method === "POST") {
+						const b = await readJson(req);
+						const target = contentAbs(String(b.type || "post"), b.file);
+						if (!target || !fs.existsSync(target.abs)) return sendJson(res, 404, { ok: false, error: "文件不存在" });
+						fs.unlinkSync(target.abs);
+						return sendJson(res, 200, { ok: true, file: `${target.cfg.prefix}/${target.base}` });
+					}
+
 					// ── Git 状态 ──
 					if (p === "/__admin/api/git/status") {
 						const branch = await gitRun(["rev-parse", "--abbrev-ref", "HEAD"], 15000);
@@ -444,6 +627,41 @@ export function adminConsole() {
 							ok,
 							steps,
 							error: ok ? undefined : push.stderr.trim() || push.output || "git push 失败",
+						});
+					}
+
+					// ── 上传文件（图片/音频/视频等）──
+					if (p === "/__admin/api/upload" && req.method === "POST") {
+						const b = await readJson(req);
+						const name = String(b.name || "file");
+						let data = String(b.data || "");
+						const m = /^data:[^;]*;base64,([\s\S]*)$/.exec(data);
+						if (m) data = m[1];
+						const buf = Buffer.from(data, "base64");
+						if (!buf.length) return sendJson(res, 400, { ok: false, error: "文件为空" });
+						if (buf.length > 30 * 1024 * 1024) return sendJson(res, 400, { ok: false, error: "文件超过 30MB" });
+
+						const ext = (name.match(/\.([a-z0-9]+)$/i)?.[1] || "").toLowerCase();
+						if (!ALLOWED_UPLOAD_EXT.has(ext)) {
+							return sendJson(res, 400, { ok: false, error: `不支持的文件类型：.${ext}` });
+						}
+						const now = new Date();
+						const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+						const dir = path.join(UPLOAD_DIR, ym);
+						fs.mkdirSync(dir, { recursive: true });
+
+						const baseRaw = name.replace(/\.[^.]+$/, "");
+						const base = baseRaw.replace(/[^a-zA-Z0-9_-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "") || "file";
+						const fileName = uniqueName(dir, base, `.${ext}`);
+						const abs = path.join(dir, fileName);
+						if (!abs.startsWith(UPLOAD_DIR)) return sendJson(res, 400, { ok: false, error: "非法文件名" });
+						fs.writeFileSync(abs, buf);
+
+						return sendJson(res, 200, {
+							ok: true,
+							url: `/uploads/${ym}/${fileName}`,
+							size: buf.length,
+							ext,
 						});
 					}
 

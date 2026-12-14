@@ -6,14 +6,18 @@
 <title>Firefly 配置控制台</title>
 <style>
 	:root {
-		--bg: #0d1117; --panel: #151b23; --panel2: #1b2330; --border: #263140;
-		--text: #e6edf3; --muted: #8b98a9; --accent: #4aa8ff; --accent-soft: rgba(74,168,255,.14);
-		--ok: #3fb950; --warn: #d29922; --danger: #f85149; --radius: 12px;
+		--bg: #0e1416; --panel: #141c1f; --panel2: #1a2529; --border: #27363b;
+		--text: #e6f0ef; --muted: #8aa0a0; --accent: #2dd4a7; --accent-2: #16b8c9;
+		--accent-soft: rgba(45,212,167,.14);
+		--ok: #3fb950; --warn: #d29922; --danger: #f85149; --radius: 14px;
 		--mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+		--shadow: 0 10px 30px rgba(0,0,0,.35);
 	}
 	[data-theme="light"] {
-		--bg: #f4f7fb; --panel: #ffffff; --panel2: #f0f4fa; --border: #dde4ee;
-		--text: #1f2937; --muted: #667085; --accent: #1f7ae0; --accent-soft: rgba(31,122,224,.12);
+		--bg: #f2f7f6; --panel: #ffffff; --panel2: #eef5f3; --border: #d9e6e2;
+		--text: #16302b; --muted: #5b7570; --accent: #0fa88a; --accent-2: #0e9bb0;
+		--accent-soft: rgba(15,168,138,.12);
+		--shadow: 0 10px 30px rgba(20,60,50,.10);
 	}
 	* { box-sizing: border-box; }
 	html, body { margin: 0; height: 100%; }
@@ -62,6 +66,33 @@
 	.success-box { padding: 22px 18px; }
 	.success-box .sb-path { font-family: var(--mono); font-size: 12.5px; background: var(--panel2); padding: 8px 10px; border-radius: 8px; margin: 12px 0; word-break: break-all; }
 	.success-box a { color: var(--accent); }
+	/* 上传按钮与输入组合 */
+	.ctrl-row { display: flex; gap: 8px; align-items: center; }
+	.ctrl-row > input, .ctrl-row > textarea { flex: 1; }
+	.upload-btn { white-space: nowrap; font-size: 12.5px; padding: 7px 10px; }
+	.upload-btn.busy { opacity: .6; pointer-events: none; }
+	.file-thumb { margin-top: 6px; max-height: 90px; max-width: 180px; border-radius: 8px; border: 1px solid var(--border); display: block; }
+	.media-hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
+	/* 内容管理 */
+	.modal.wide { width: min(780px, 94vw); }
+	.tabs { display: flex; gap: 6px; align-items: center; margin-bottom: 12px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+	.tab { background: transparent; border: 0; color: var(--muted); padding: 7px 14px; border-radius: 9px; cursor: pointer; font-size: 13.5px; }
+	.tab:hover { background: var(--panel2); }
+	.tab.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+	.btn.small { padding: 6px 12px; font-size: 12.5px; }
+	.manage-list { display: flex; flex-direction: column; gap: 8px; max-height: 54vh; overflow: auto; }
+	.mi-row { display: flex; align-items: center; gap: 12px; padding: 11px 13px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel2); }
+	.mi-main { flex: 1; min-width: 0; }
+	.mi-title { font-weight: 600; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.mi-sub { font-size: 11.5px; color: var(--muted); margin-top: 4px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+	.badge { font-size: 10.5px; padding: 1px 6px; border-radius: 6px; border: 1px solid var(--border); color: var(--muted); }
+	.badge.draft { color: var(--warn); border-color: var(--warn); }
+	.badge.pin { color: var(--accent); border-color: var(--accent); }
+	.mi-act { display: flex; gap: 6px; flex-shrink: 0; }
+	/* 顶部品牌渐变 */
+	.brand .dot { background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
+	.btn.primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); border-color: transparent; color: #05231d; font-weight: 600; }
+	.mod-item.active { background: var(--accent-soft); border-color: var(--accent); }
 
 	/* ── 主区 ── */
 	.main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
@@ -161,6 +192,95 @@
 		.field { flex-direction: column; gap: 4px; }
 		.field-label { flex-basis: auto; }
 	}
+
+	/* ═══════════ UI 优化层 ═══════════ */
+	:root {
+		--ring: 0 0 0 3px var(--accent-soft);
+		--shadow-sm: 0 2px 8px rgba(0,0,0,.18);
+		--sidebar-w: 288px;
+	}
+	[data-theme="light"] { --shadow-sm: 0 2px 8px rgba(20,60,50,.08); }
+	body {
+		background:
+			radial-gradient(1200px 620px at 88% -12%, var(--accent-soft), transparent 60%),
+			radial-gradient(900px 520px at -12% 112%, rgba(22,184,201,.10), transparent 55%),
+			var(--bg);
+		background-attachment: fixed;
+	}
+	::-webkit-scrollbar { width: 10px; height: 10px; }
+	::-webkit-scrollbar-track { background: transparent; }
+	::-webkit-scrollbar-thumb { background: var(--border); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+	::-webkit-scrollbar-thumb:hover { background: var(--muted); background-clip: padding-box; }
+
+	/* 侧栏 */
+	.sidebar { width: var(--sidebar-w); flex: 0 0 var(--sidebar-w); }
+	.side-head { position: sticky; top: 0; z-index: 3; background: var(--panel); }
+	.brand { font-size: 15.5px; letter-spacing: .01em; }
+	.brand small { border: 1px solid var(--border); padding: 0 6px; border-radius: 999px; line-height: 16px; }
+	.search-wrap input { transition: border-color .15s, box-shadow .15s; }
+	.search-wrap input:focus { box-shadow: var(--ring); }
+	.create-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px 10px 8px; }
+	.create-bar #newPostBtn { grid-column: 1 / -1; }
+	.create-bar .btn { font-size: 12.5px; padding: 8px 6px; justify-content: center; border-radius: 10px; }
+	.mod-list { padding: 4px 8px 12px; }
+	.group-title { margin-top: 6px; display: flex; align-items: center; gap: 8px; }
+	.group-title::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+	.mod-item { position: relative; border-radius: 10px; transition: background .12s, transform .12s; }
+	.mod-item:hover { background: var(--panel2); transform: translateX(2px); }
+	.mod-item.active { background: linear-gradient(90deg, var(--accent-soft), transparent); border-color: transparent; box-shadow: inset 3px 0 0 var(--accent); }
+	.mod-item.active .mi-label { color: var(--accent); font-weight: 600; }
+
+	/* 顶栏与按钮 */
+	.topbar { position: sticky; top: 0; z-index: 20; background: var(--panel); padding: 12px 22px; gap: 10px; }
+	.topbar h1 { margin-right: 4px; }
+	.path-chip { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.btn { height: 34px; transition: border-color .15s, background .15s, transform .06s, box-shadow .15s; }
+	.btn:active { transform: translateY(1px); }
+	.btn:focus-visible { outline: none; box-shadow: var(--ring); }
+	.btn.primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); border-color: transparent; color: #05231d; font-weight: 600; box-shadow: 0 4px 14px var(--accent-soft); }
+	.btn.ghost:hover { background: var(--panel2); }
+
+	/* 内容与卡片 */
+	.content { padding: 24px 22px 60px; }
+	.panel { max-width: 1120px; }
+	.card { box-shadow: var(--shadow-sm); transition: box-shadow .18s, border-color .18s; }
+	.card:hover { box-shadow: var(--shadow); border-color: var(--border); }
+	.card > .card-head { padding: 12px 16px; }
+	.card-body { padding: 8px 16px 12px; }
+	.field { padding: 9px 0; transition: background .12s; }
+	.field:hover { background: rgba(127,127,127,.035); border-radius: 8px; }
+	.field-label { flex-basis: 220px; }
+	input[type="text"], input[type="number"], textarea, select { transition: border-color .15s, box-shadow .15s; }
+	input[type="text"]:focus, input[type="number"]:focus, textarea:focus, select:focus { box-shadow: var(--ring); }
+	.notice { background: linear-gradient(180deg, rgba(210,153,34,.10), transparent); }
+
+	/* 弹窗与列表 */
+	.modal-mask { background: rgba(4,10,12,.62); backdrop-filter: blur(4px); }
+	.modal { box-shadow: 0 24px 70px rgba(0,0,0,.5); animation: pop .16s ease; }
+	.modal header { position: sticky; top: 0; z-index: 2; background: var(--panel); }
+	.modal-foot { position: sticky; bottom: 0; background: var(--panel); }
+	@keyframes pop { from { transform: translateY(6px) scale(.99); opacity: 0; } to { transform: none; opacity: 1; } }
+	.arr-item { transition: border-color .15s; }
+	.arr-item:hover { border-color: var(--muted); }
+	.mi-row { transition: background .12s, border-color .12s, transform .08s; }
+	.mi-row:hover { border-color: var(--accent); background: var(--panel); }
+	.toast { box-shadow: 0 12px 30px rgba(0,0,0,.35); }
+
+	@media (max-width: 980px) {
+		:root { --sidebar-w: 240px; }
+		.field-label { flex-basis: 180px; }
+	}
+	@media (max-width: 720px) {
+		.layout { flex-direction: column; height: 100dvh; }
+		.sidebar { width: 100%; flex: 0 0 auto; max-height: 42vh; border-right: 0; border-bottom: 1px solid var(--border); }
+		.main { min-height: 0; }
+		.topbar { padding: 10px 14px; }
+		.content { padding: 16px 14px 50px; }
+		.field { flex-direction: column; gap: 4px; }
+		.field-label { flex-basis: auto; }
+		.form-grid2 { grid-template-columns: 1fr; }
+		.modal { width: 96vw; max-height: 90vh; }
+	}
 </style>
 </head>
 <body>
@@ -176,6 +296,7 @@
 		<div class="create-bar">
 			<button class="btn primary" id="newPostBtn">＋ 新建文章</button>
 			<button class="btn" id="newDynamicBtn">＋ 新建动态</button>
+			<button class="btn" id="manageBtn">内容管理</button>
 		</div>
 		<div class="mod-list" id="modList"></div>
 	</aside>
@@ -220,6 +341,27 @@
 		<div class="modal-foot" id="gitFoot"></div>
 	</div>
 </div>
+<div class="modal-mask" id="manageMask">
+	<div class="modal wide">
+		<header><span class="m-title">内容管理</span><div class="spacer"></div><button class="btn ghost icon" id="manageClose">✕</button></header>
+		<div class="form-body">
+			<div class="tabs" id="manageTabs">
+				<button class="tab active" data-tab="post">文章</button>
+				<button class="tab" data-tab="dynamic">动态</button>
+				<div class="spacer"></div>
+				<button class="btn primary small" id="manageNew">＋ 新建</button>
+			</div>
+			<div id="manageList" class="manage-list"><div class="empty">加载中…</div></div>
+		</div>
+	</div>
+</div>
+<div class="modal-mask" id="itemMask">
+	<div class="modal">
+		<header><span class="m-title" id="itemTitle">新增一项</span><div class="spacer"></div><button class="btn ghost icon" id="itemClose">✕</button></header>
+		<div class="form-body" id="itemBody"></div>
+		<div class="modal-foot" id="itemFoot"></div>
+	</div>
+</div>
 <div id="toasts"></div>
 
 <script>
@@ -259,6 +401,75 @@
 	}
 
 	function deepClone(v) { return v === undefined ? undefined : JSON.parse(JSON.stringify(v)); }
+
+	/* ── 媒体文件识别与上传 ── */
+	function mediaKind(node) {
+		const k = String(node.key || "").toLowerCase();
+		// 先按字段名判断（cover 优先图片，避免被父级 music 误判为音频）
+		if (/(avatar|image|img|cover|poster|logo|favicon|wallpaper|banner|thumb)/.test(k)) return "image";
+		if (/(mp3|audio|music|song|voice|sound|lyric|lrc)/.test(k)) return "audio";
+		if (/(video|mp4|webm)/.test(k)) return "video";
+		if (k === "src") return "image";
+		// 再按父级路径判断
+		const ctx = (node.path || []).join(".").toLowerCase();
+		if (/(music|playlist|song|audio|lyric)/.test(ctx)) return "audio";
+		if (/(video|playerurl)/.test(ctx)) return "video";
+		if (/(image|wallpaper|banner|avatar|cover|gallery|logo|favicon|thumb|desktop|mobile)/.test(ctx)) return "image";
+		return null;
+	}
+	function acceptOf(kind) {
+		if (kind === "image") return "image/*";
+		if (kind === "audio") return "audio/*,.mp3,.ogg,.wav,.flac,.m4a";
+		if (kind === "video") return "video/*,.mp4,.webm";
+		return "*/*";
+	}
+	function readFileBase64(file) {
+		return new Promise((resolve, reject) => {
+			const fr = new FileReader();
+			fr.onload = () => resolve(String(fr.result));
+			fr.onerror = () => reject(fr.error || new Error("读取失败"));
+			fr.readAsDataURL(file);
+		});
+	}
+	async function uploadFile(file) {
+		const dataUrl = await readFileBase64(file);
+		const res = await fetch("/__admin/api/upload", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ name: file.name, data: dataUrl }),
+		});
+		const data = await res.json();
+		if (!data.ok) throw new Error(data.error || "上传失败");
+		return data.url;
+	}
+	/** 给输入框旁挂一个上传按钮，上传完成后回调 url */
+	function attachUploader(container, kind, onDone) {
+		const up = el("button", "btn upload-btn", "上传");
+		const fi = document.createElement("input");
+		fi.type = "file";
+		fi.accept = acceptOf(kind);
+		fi.style.display = "none";
+		up.addEventListener("click", () => fi.click());
+		fi.addEventListener("change", async () => {
+			const f = fi.files && fi.files[0];
+			if (!f) return;
+			up.classList.add("busy");
+			up.textContent = "上传中…";
+			try {
+				const url = await uploadFile(f);
+				onDone(url);
+				toast("已上传：" + url, "ok");
+			} catch (e) {
+				toast("上传失败：" + e.message, "err");
+			} finally {
+				up.classList.remove("busy");
+				up.textContent = "上传";
+				fi.value = "";
+			}
+		});
+		container.appendChild(up);
+		container.appendChild(fi);
+	}
 
 	function buildValue(node) {
 		switch (node.kind) {
@@ -402,7 +613,30 @@
 			inp.value = node.value;
 			const onInput = () => { node.value = inp.value; markChanged(ctrl, changed(node, origVal)); updateDirty(); };
 			inp.addEventListener("input", onInput);
-			ctrl.appendChild(inp);
+			const kind = mediaKind(node);
+			if (kind && !long) {
+				const rowEl = el("div", "ctrl-row");
+				rowEl.appendChild(inp);
+				attachUploader(rowEl, kind, (url) => {
+					inp.value = url;
+					node.value = url;
+					markChanged(ctrl, changed(node, origVal));
+					updateDirty();
+				});
+				ctrl.appendChild(rowEl);
+				if (kind === "image") {
+					const img = document.createElement("img");
+					img.className = "file-thumb";
+					img.src = node.value;
+					img.onerror = () => img.remove();
+					inp.addEventListener("input", () => { img.src = inp.value; });
+					ctrl.appendChild(img);
+				} else {
+					ctrl.appendChild(el("div", "media-hint", kind === "audio" ? "支持 mp3 / ogg / wav / flac / m4a" : "支持 mp4 / webm"));
+				}
+			} else {
+				ctrl.appendChild(inp);
+			}
 		}
 		markChanged(ctrl, changed(node, origVal));
 		wrap.appendChild(ctrl);
@@ -471,14 +705,7 @@
 
 		if (node.bulkEditable) {
 			const addBtn = el("button", "btn add-item", "＋ 新增一项");
-			addBtn.addEventListener("click", () => {
-				let template = "";
-				if (node.children.length) template = deepClone(buildValue(node.children[0]));
-				const newNode = makeNodes(template, [...node.path, node.children.length]);
-				newNode.origIndex = undefined; // 新增项 → 触发整块写回
-				node.children.push(newNode);
-				rerender();
-			});
+			addBtn.addEventListener("click", () => openAddItem(node));
 			body.appendChild(addBtn);
 		}
 		card.appendChild(body);
@@ -651,7 +878,7 @@
 	});
 	document.addEventListener("keydown", (e) => {
 		if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); save(); }
-		if (e.key === "Escape") { $("modalMask").classList.remove("show"); $("createMask").classList.remove("show"); $("gitMask").classList.remove("show"); }
+		if (e.key === "Escape") { $("modalMask").classList.remove("show"); $("createMask").classList.remove("show"); $("gitMask").classList.remove("show"); $("itemMask").classList.remove("show"); $("manageMask").classList.remove("show"); }
 	});
 
 	const savedTheme = localStorage.getItem("admin-theme");
@@ -693,9 +920,10 @@
 		return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 	}
 
-	function openCreate(mode) {
+	function openCreate(mode, existing) {
 		create.mode = mode;
-		$("createTitle").textContent = mode === "post" ? "新建文章" : "新建动态";
+		create.editing = existing || null;
+		$("createTitle").textContent = existing ? (mode === "post" ? "编辑文章" : "编辑动态") : mode === "post" ? "新建文章" : "新建动态";
 		$("createMask").classList.add("show");
 		const body = $("createBody");
 		const foot = $("createFoot");
@@ -704,19 +932,30 @@
 		let build;
 
 		if (mode === "post") {
+			const meta = existing ? existing.meta || {} : {};
 			const title = makeInput("text", { placeholder: "文章标题（必填）" });
+			title.value = meta.title || "";
 			const slug = makeInput("text", { placeholder: "文件名/slug，留空自动由标题生成" });
+			if (existing) {
+				slug.value = existing.name || "";
+				slug.disabled = true;
+			}
 			const category = makeInput("text", { placeholder: "如：技术" });
+			category.value = meta.category || "";
 			const tags = makeInput("text", { placeholder: "逗号分隔，如：Astro, 博客" });
+			tags.value = Array.isArray(meta.tags) ? meta.tags.join(", ") : meta.tags || "";
 			const image = makeInput("text", { placeholder: "封面图路径，可留空" });
+			image.value = meta.image || "";
 			const desc = document.createElement("textarea");
 			desc.rows = 2;
 			desc.placeholder = "文章摘要（可留空）";
-			const date = makeInput("date", { value: todayStr() });
-			const draft = checkRow("存为草稿（draft）", false);
+			desc.value = meta.description || "";
+			const date = makeInput("date", { value: String(meta.published || "").slice(0, 10) || todayStr() });
+			const draft = checkRow("存为草稿（draft）", !!meta.draft);
 			const content = document.createElement("textarea");
 			content.rows = 9;
 			content.placeholder = "正文（Markdown），可先留空，稍后再写";
+			content.value = existing ? existing.content || "" : "";
 			body.appendChild(row("标题", title));
 			body.appendChild(row("文件名 / slug", slug));
 			body.appendChild(grid2(row("分类", category), row("标签", tags)));
@@ -724,7 +963,22 @@
 			body.appendChild(row("摘要", desc));
 			body.appendChild(grid2(row("发布日期", date), draft.el));
 			body.appendChild(row("正文", content));
-			build = () => ({
+			build = () => existing ? ({
+				endpoint: "/__admin/api/content/update",
+				payload: {
+					type: "post",
+					file: existing.file,
+					title: title.value.trim(),
+					category: category.value.trim(),
+					tags: tags.value,
+					image: image.value.trim(),
+					description: desc.value,
+					published: date.value,
+					draft: draft.cb.checked,
+					content: content.value,
+					lang: meta.lang || "",
+				},
+			}) : ({
 				endpoint: "/__admin/api/posts/new",
 				payload: {
 					title: title.value.trim(),
@@ -739,14 +993,27 @@
 				},
 			});
 		} else {
+			const meta = existing ? existing.meta || {} : {};
 			const content = document.createElement("textarea");
 			content.rows = 9;
 			content.placeholder = "说点什么…（必填，支持 Markdown）";
+			content.value = existing ? existing.content || "" : "";
 			const location = makeInput("text", { placeholder: "位置，可留空" });
-			const pinned = checkRow("置顶（pinned）", false);
+			location.value = meta.location || "";
+			const pinned = checkRow("置顶（pinned）", !!meta.pinned);
 			body.appendChild(row("内容", content));
 			body.appendChild(grid2(row("位置", location), pinned.el));
-			build = () => ({
+			build = () => existing ? ({
+				endpoint: "/__admin/api/content/update",
+				payload: {
+					type: "dynamic",
+					file: existing.file,
+					content: content.value,
+					location: location.value.trim(),
+					pinned: pinned.cb.checked,
+					published: meta.published || "",
+				},
+			}) : ({
 				endpoint: "/__admin/api/dynamic/new",
 				payload: { content: content.value, location: location.value.trim(), pinned: pinned.cb.checked },
 			});
@@ -754,7 +1021,7 @@
 
 		const cancel = el("button", "btn ghost", "取消");
 		cancel.addEventListener("click", () => $("createMask").classList.remove("show"));
-		const ok = el("button", "btn primary", mode === "post" ? "创建文章" : "发布动态");
+		const ok = el("button", "btn primary", existing ? "保存修改" : mode === "post" ? "创建文章" : "发布动态");
 		ok.addEventListener("click", async () => {
 			ok.disabled = true;
 			try {
@@ -765,10 +1032,10 @@
 					body: JSON.stringify(payload),
 				});
 				const data = await res.json();
-				if (!data.ok) throw new Error(data.error || "创建失败");
-				showCreateSuccess(mode, data);
+				if (!data.ok) throw new Error(data.error || (existing ? "保存失败" : "创建失败"));
+				showCreateSuccess(mode, data, !!existing);
 			} catch (e) {
-				toast("创建失败：" + e.message, "err");
+				toast((existing ? "保存失败：" : "创建失败：") + e.message, "err");
 				ok.disabled = false;
 			}
 		});
@@ -776,13 +1043,15 @@
 		foot.appendChild(ok);
 	}
 
-	function showCreateSuccess(mode, data) {
+	function showCreateSuccess(mode, data, edited) {
 		const body = $("createBody");
 		const foot = $("createFoot");
 		body.innerHTML = "";
 		foot.innerHTML = "";
+		const noun = mode === "post" ? "文章" : "动态";
+		const verb = edited ? "更新" : mode === "post" ? "创建" : "发布";
 		const box = el("div", "success-box");
-		box.appendChild(el("h3", null, mode === "post" ? "✅ 文章已创建" : "✅ 动态已发布"));
+		box.appendChild(el("h3", null, `✅ ${noun}已${verb}`));
 		box.appendChild(el("p", null, "已写入文件："));
 		box.appendChild(el("div", "sb-path", data.file));
 		if (data.preview) {
@@ -794,14 +1063,200 @@
 			box.appendChild(a);
 		}
 		body.appendChild(box);
-		const again = el("button", "btn ghost", "再建一个");
-		again.addEventListener("click", () => openCreate(mode));
+		const again = el("button", "btn ghost", edited ? "返回列表" : "再建一个");
+		again.addEventListener("click", () => {
+			if (edited) {
+				$("createMask").classList.remove("show");
+				openManage(mode);
+			} else {
+				openCreate(mode);
+			}
+		});
 		const done = el("button", "btn primary", "完成");
 		done.addEventListener("click", () => $("createMask").classList.remove("show"));
 		foot.appendChild(again);
 		foot.appendChild(done);
-		toast(mode === "post" ? "文章已创建" : "动态已发布", "ok");
+		toast(`${noun}已${edited ? "更新" : "保存"}`, "ok");
 	}
+
+	/* ── 内容管理 ── */
+	let manageTab = "post";
+	function openManage(tab) {
+		if (tab) manageTab = tab;
+		$("manageMask").classList.add("show");
+		$("manageTabs").querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === manageTab));
+		$("manageNew").textContent = manageTab === "post" ? "＋ 新建文章" : "＋ 新建动态";
+		loadManageList();
+	}
+	async function loadManageList() {
+		const list = $("manageList");
+		list.innerHTML = '<div class="empty">加载中…</div>';
+		try {
+			const res = await fetch("/__admin/api/content/list?type=" + manageTab);
+			const data = await res.json();
+			if (!data.ok) throw new Error(data.error || "加载失败");
+			const items = data.items || [];
+			if (!items.length) {
+				list.innerHTML = '<div class="empty">暂无内容，点击右上角新建。</div>';
+				return;
+			}
+			list.innerHTML = "";
+			for (const it of items) {
+				const rowEl = el("div", "mi-row");
+				const main = el("div", "mi-main");
+				main.appendChild(el("div", "mi-title", it.title || it.name));
+				const sub = el("div", "mi-sub");
+				sub.appendChild(el("span", null, it.date || "无日期"));
+				if (manageTab === "post" && it.category) sub.appendChild(el("span", null, "分类：" + it.category));
+				if (manageTab === "post" && it.tags && it.tags.length) sub.appendChild(el("span", null, it.tags.join(" / ")));
+				if (it.draft) sub.appendChild(el("span", "badge draft", "草稿"));
+				if (it.pinned) sub.appendChild(el("span", "badge pin", "置顶"));
+				main.appendChild(sub);
+				rowEl.appendChild(main);
+				const act = el("div", "mi-act");
+				const edit = el("button", "btn ghost small", "编辑");
+				edit.addEventListener("click", () => editContent(it));
+				const del = el("button", "btn ghost small", "删除");
+				del.addEventListener("click", () => deleteContent(it));
+				act.appendChild(edit);
+				act.appendChild(del);
+				rowEl.appendChild(act);
+				list.appendChild(rowEl);
+			}
+		} catch (e) {
+			list.innerHTML = "";
+			list.appendChild(el("div", "notice", "加载失败：" + e.message));
+		}
+	}
+	async function editContent(it) {
+		try {
+			const res = await fetch("/__admin/api/content/item?type=" + manageTab + "&file=" + encodeURIComponent(it.name));
+			const data = await res.json();
+			if (!data.ok) throw new Error(data.error || "读取失败");
+			$("manageMask").classList.remove("show");
+			openCreate(manageTab, { file: data.file, name: it.name, meta: data.meta, content: data.content });
+		} catch (e) {
+			toast("读取失败：" + e.message, "err");
+		}
+	}
+	async function deleteContent(it) {
+		if (!confirm(`确定删除「${it.title || it.name}」吗？该操作不可撤销。`)) return;
+		try {
+			const res = await fetch("/__admin/api/content/delete", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ type: manageTab, file: it.name }),
+			});
+			const data = await res.json();
+			if (!data.ok) throw new Error(data.error || "删除失败");
+			toast("已删除", "ok");
+			loadManageList();
+		} catch (e) {
+			toast("删除失败：" + e.message, "err");
+		}
+	}
+
+	$("manageBtn").addEventListener("click", () => openManage("post"));
+	$("manageClose").addEventListener("click", () => $("manageMask").classList.remove("show"));
+	$("manageMask").addEventListener("click", (e) => { if (e.target === $("manageMask")) $("manageMask").classList.remove("show"); });
+	$("manageTabs").querySelectorAll(".tab").forEach((t) => {
+		t.addEventListener("click", () => openManage(t.dataset.tab));
+	});
+	$("manageNew").addEventListener("click", () => {
+		$("manageMask").classList.remove("show");
+		openCreate(manageTab);
+	});
+
+	/* ── 数组「新增一项」弹窗 ── */
+	function openAddItem(node) {
+		$("itemMask").classList.add("show");
+		$("itemTitle").textContent = nodeLabel(node) + " · 新增一项";
+		const body = $("itemBody");
+		const foot = $("itemFoot");
+		body.innerHTML = "";
+		foot.innerHTML = "";
+		const template = node.children.length ? deepClone(buildValue(node.children[0])) : "";
+		const getters = [];
+		let primitiveMode = false;
+
+		function addField(labelText, control) {
+			const r = el("div", "form-row");
+			r.appendChild(el("label", null, labelText));
+			r.appendChild(control);
+			body.appendChild(r);
+		}
+
+		if (template !== null && typeof template === "object" && !Array.isArray(template)) {
+			for (const key of Object.keys(template)) {
+				const val = template[key];
+				const kind = mediaKind({ path: node.path, key });
+				if (typeof val === "boolean") {
+					const cb = document.createElement("input");
+					cb.type = "checkbox";
+					cb.checked = val;
+					const cr = el("div", "check-row");
+					cr.appendChild(cb);
+					cr.appendChild(el("span", null, String(val)));
+					addField(key, cr);
+					getters.push({ key, get: () => cb.checked });
+				} else if (typeof val === "number") {
+					const inp = makeInput("number", { value: String(val), step: "any" });
+					addField(key, inp);
+					getters.push({ key, get: () => (Number.isNaN(inp.valueAsNumber) ? 0 : inp.valueAsNumber) });
+				} else if (typeof val === "string" || val === null) {
+					const inp = makeInput("text", { value: val == null ? "" : val });
+					if (kind) {
+						const rowEl = el("div", "ctrl-row");
+						rowEl.appendChild(inp);
+						attachUploader(rowEl, kind, (url) => { inp.value = url; });
+						addField(key + (kind === "image" ? "（图片）" : kind === "audio" ? "（音频）" : "（视频）"), rowEl);
+					} else {
+						addField(key, inp);
+					}
+					getters.push({ key, get: () => inp.value });
+				} else {
+					const ta = document.createElement("textarea");
+					ta.rows = 4;
+					ta.value = JSON.stringify(val, null, 2);
+					addField(key + "（JSON）", ta);
+					getters.push({ key, get: () => JSON.parse(ta.value) });
+				}
+			}
+		} else {
+			primitiveMode = true;
+			const isNum = typeof template === "number";
+			const inp = isNum ? makeInput("number", { value: String(template), step: "any" }) : makeInput("text", { placeholder: "输入内容" });
+			addField("内容", inp);
+			getters.push({ get: () => (isNum ? Number(inp.value) : inp.value) });
+		}
+
+		const cancel = el("button", "btn ghost", "取消");
+		cancel.addEventListener("click", () => $("itemMask").classList.remove("show"));
+		const ok = el("button", "btn primary", "添加");
+		ok.addEventListener("click", () => {
+			try {
+				let value;
+				if (primitiveMode) {
+					value = getters[0].get();
+				} else {
+					value = {};
+					for (const g of getters) value[g.key] = g.get();
+				}
+				const nn = makeNodes(value, [...node.path, node.children.length]);
+				nn.origIndex = undefined;
+				node.children.push(nn);
+				rerender();
+				$("itemMask").classList.remove("show");
+			} catch (e) {
+				toast("输入有误：" + e.message, "err");
+			}
+		});
+		foot.appendChild(cancel);
+		foot.appendChild(ok);
+	}
+
+	$("itemClose").addEventListener("click", () => $("itemMask").classList.remove("show"));
+	$("itemMask").addEventListener("click", (e) => { if (e.target === $("itemMask")) $("itemMask").classList.remove("show"); });
 
 	$("newPostBtn").addEventListener("click", () => openCreate("post"));
 	$("newDynamicBtn").addEventListener("click", () => openCreate("dynamic"));
