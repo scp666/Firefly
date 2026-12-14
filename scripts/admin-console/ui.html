@@ -1497,7 +1497,7 @@
 		const box = $("musicList");
 		box.innerHTML = "";
 		if (!music.items.length) {
-			box.appendChild(el("div", "music-empty", "歌单为空。可在「配置 → 音乐播放器」中添加本地歌曲，或切换为 Meting 模式。"));
+			box.appendChild(el("div", "music-empty", "歌单为空。点击右上角「配置」粘贴网易云歌单链接。"));
 			return;
 		}
 		music.items.forEach((it, i) => {
@@ -1518,7 +1518,7 @@
 			if (!data.ok) throw new Error(data.error || "获取歌单失败");
 			music.items = data.items || [];
 			$("musicMode").textContent =
-				(data.mode === "meting" ? "Meting 实时歌单" : "本地歌单") + " · " + music.items.length + " 首";
+				"网易云歌单" + (data.playlistId ? "（" + data.playlistId + "）" : "") + " · " + music.items.length + " 首";
 			renderMusicList();
 		} catch (e) {
 			$("musicList").innerHTML = "";
@@ -1547,32 +1547,22 @@
 		}
 	}
 
+	function parseNeteaseId(input) {
+		const s = String(input || "").trim();
+		if (!s) return "";
+		if (/^\d+$/.test(s)) return s;
+		const m = /[?&]id=(\d+)/.exec(s) || /\/playlist\/(\d+)/.exec(s) || /(\d{5,})/.exec(s);
+		return m ? m[1] : "";
+	}
+
 	function renderMusicConfig(cfg) {
 		const box = $("musicCfg");
 		box.innerHTML = "";
 		const meting = cfg.meting || {};
-		const mkSelect = (pairs, current) => {
-			const s = document.createElement("select");
-			for (const [v, t] of pairs) {
-				const o = document.createElement("option");
-				o.value = v;
-				o.textContent = t;
-				s.appendChild(o);
-			}
-			s.value = current;
-			return s;
-		};
-		const mode = mkSelect([["local", "本地歌单"], ["meting", "Meting 实时歌单"]], cfg.mode === "meting" ? "meting" : "local");
-		const server = mkSelect(
-			[["netease", "网易云音乐"], ["tencent", "QQ音乐"], ["kugou", "酷狗音乐"], ["baidu", "百度音乐"], ["xiami", "虾米音乐"]],
-			meting.server || "netease",
-		);
-		const type = mkSelect(
-			[["playlist", "歌单"], ["album", "专辑"], ["song", "单曲"], ["search", "搜索"], ["artist", "艺术家"]],
-			meting.type || "playlist",
-		);
-		const id = makeInput("text", { placeholder: "歌单 / 专辑 ID 或搜索关键词" });
-		id.value = meting.id || "";
+		const currentId = parseNeteaseId(meting.id);
+		box.appendChild(el("div", "ext-sub", "播放器固定为网易云音乐 · 歌单。填写歌单链接即可，会自动提取歌单 ID。"));
+		const link = makeInput("text", { placeholder: "https://music.163.com/playlist?id=447839908" });
+		link.value = currentId ? "https://music.163.com/playlist?id=" + currentId : meting.id || "";
 		const api = makeInput("text", { placeholder: "Meting API 模板，含 :server / :type / :id" });
 		api.value = meting.api || "";
 		const fb = document.createElement("textarea");
@@ -1580,10 +1570,8 @@
 		fb.placeholder = "备用 API，每行一个";
 		fb.value = (Array.isArray(meting.fallbackApis) ? meting.fallbackApis : []).join("\n");
 
-		box.appendChild(row("使用方式", mode));
+		box.appendChild(row("歌单链接", link));
 		box.appendChild(row("API 模板", api));
-		box.appendChild(grid2(row("音乐平台", server), row("资源类型", type)));
-		box.appendChild(row("歌单 / ID", id));
 		box.appendChild(row("备用 API", fb));
 
 		const bar = el("div");
@@ -1594,17 +1582,18 @@
 		save.addEventListener("click", async () => {
 			save.disabled = true;
 			try {
-				if (mode.value === "meting" && !id.value.trim()) throw new Error("Meting 模式需要填写歌单 / 专辑 ID");
-				if (mode.value === "meting" && !api.value.trim()) throw new Error("Meting 模式需要填写 API 模板");
+				const id = parseNeteaseId(link.value);
+				if (!id) throw new Error("无法从链接中解析歌单 ID（应形如 .../playlist?id=123456）");
+				if (!api.value.trim()) throw new Error("API 模板不能为空");
 				const fallback = fb.value
 					.split(/\r?\n/)
 					.map((s) => s.trim())
 					.filter(Boolean);
 				const ops = [
-					{ op: "set", path: ["mode"], value: mode.value },
-					{ op: "set", path: ["meting", "server"], value: server.value },
-					{ op: "set", path: ["meting", "type"], value: type.value },
-					{ op: "set", path: ["meting", "id"], value: id.value.trim() },
+					{ op: "set", path: ["mode"], value: "meting" },
+					{ op: "set", path: ["meting", "server"], value: "netease" },
+					{ op: "set", path: ["meting", "type"], value: "playlist" },
+					{ op: "set", path: ["meting", "id"], value: id },
 					{ op: "set", path: ["meting", "api"], value: api.value.trim() },
 					{ op: "set", path: ["meting", "fallbackApis"], value: fallback },
 				];
@@ -1615,7 +1604,8 @@
 				});
 				const d = await r.json();
 				if (!d.ok) throw new Error(d.error || "保存失败");
-				toast("音乐配置已保存", "ok");
+				link.value = "https://music.163.com/playlist?id=" + id;
+				toast("已保存网易云歌单 " + id, "ok");
 				music.items = [];
 				music.idx = -1;
 				await loadMusic();

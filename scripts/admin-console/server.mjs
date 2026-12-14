@@ -451,47 +451,52 @@ function metingUrl(template, m) {
 		.replace(/:r/g, String(Date.now()));
 }
 
+/** 从网易云歌单链接 / 纯数字 ID 中解析歌单 ID */
+function parseNeteaseId(input) {
+	const s = String(input || "").trim();
+	if (!s) return "";
+	if (/^\d+$/.test(s)) return s;
+	const m = /[?&]id=(\d+)/.exec(s) || /\/playlist\/(\d+)/.exec(s) || /(\d{5,})/.exec(s);
+	return m ? m[1] : "";
+}
+
 async function loadMusicPlaylist() {
 	const cfg = readModuleValue(MUSIC_CONFIG, "musicPlayerConfig");
-	const mode = cfg.mode === "meting" ? "meting" : "local";
-	if (mode === "meting") {
-		const m = cfg.meting || {};
-		if (!String(m.id || "").trim()) throw new Error("未配置 Meting 歌单 ID");
-		const templates = [m.api, ...(Array.isArray(m.fallbackApis) ? m.fallbackApis : [])].filter(Boolean);
-		let lastErr = null;
-		for (const t of templates) {
-			const apiUrl = metingUrl(t, m);
+	const m = cfg.meting || {};
+	const id = parseNeteaseId(m.id);
+	if (!id) throw new Error("请先在「音乐 → 配置」中填写网易云歌单链接");
+	const mm = { ...m, server: "netease", type: "playlist", id };
+	const templates = [m.api, ...(Array.isArray(m.fallbackApis) ? m.fallbackApis : [])].filter(Boolean);
+	if (!templates.length) templates.push("https://api.i-meto.com/meting/api?server=:server&type=:type&id=:id&r=:r");
+	let lastErr = null;
+	for (const t of templates) {
+		const apiUrl = metingUrl(t, mm);
+		try {
+			const text = await fetchText(apiUrl);
+			let arr = null;
 			try {
-				const text = await fetchText(apiUrl);
-				let arr = null;
-				try {
-					const j = JSON.parse(text);
-					arr = Array.isArray(j) ? j : Array.isArray(j.data) ? j.data : null;
-				} catch {
-					arr = null;
-				}
-				if (!arr) throw new Error("接口返回不是歌曲列表");
-				const items = arr
-					.map((x) => ({
-						name: x.name || x.title || "未知歌曲",
-						artist: Array.isArray(x.artist) ? x.artist.join(" / ") : x.artist || x.author || x.singer || "",
-						url: x.url || "",
-						cover: x.pic || x.cover || "",
-						lrc: x.lrc || x.lyric || "",
-					}))
-					.filter((x) => x.url);
-				if (!items.length) throw new Error("歌单为空");
-				return { mode, source: apiUrl, items };
-			} catch (e) {
-				lastErr = e;
+				const j = JSON.parse(text);
+				arr = Array.isArray(j) ? j : Array.isArray(j.data) ? j.data : null;
+			} catch {
+				arr = null;
 			}
+			if (!arr) throw new Error("接口返回不是歌曲列表");
+			const items = arr
+				.map((x) => ({
+					name: x.name || x.title || "未知歌曲",
+					artist: Array.isArray(x.artist) ? x.artist.join(" / ") : x.artist || x.author || x.singer || "",
+					url: x.url || "",
+					cover: x.pic || x.cover || "",
+					lrc: x.lrc || x.lyric || "",
+				}))
+				.filter((x) => x.url);
+			if (!items.length) throw new Error("歌单为空");
+			return { mode: "meting", source: apiUrl, playlistId: id, items };
+		} catch (e) {
+			lastErr = e;
 		}
-		throw new Error("获取歌单失败：" + (lastErr?.message || "未知错误"));
 	}
-	const items = (cfg.local?.playlist || [])
-		.map((x) => ({ name: x.name || "未知歌曲", artist: x.artist || "", url: x.url || "", cover: x.cover || "", lrc: x.lrc || "" }))
-		.filter((x) => x.url);
-	return { mode, source: "local", items };
+	throw new Error("获取网易云歌单失败：" + (lastErr?.message || "未知错误"));
 }
 
 /* ───────────── 相册 ───────────── */
@@ -649,6 +654,7 @@ export const __internal = {
 	collectTaxonomy,
 	rewritePostTaxonomy,
 	loadMusicPlaylist,
+	parseNeteaseId,
 	readAbout,
 	albumWithCount,
 };
