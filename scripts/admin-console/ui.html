@@ -281,6 +281,39 @@
 		.form-grid2 { grid-template-columns: 1fr; }
 		.modal { width: 96vw; max-height: 90vh; }
 	}
+	/* 音乐播放器 */
+	.music-top { display: flex; gap: 16px; align-items: center; padding: 2px 0 12px; }
+	.music-cover { width: 96px; height: 96px; border-radius: 14px; object-fit: cover; background: var(--panel2); box-shadow: var(--shadow-sm); flex: 0 0 auto; }
+	.music-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+	.music-name { font-weight: 700; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.music-artist, .music-mode { color: var(--muted); font-size: 12px; }
+	#musicAudio { width: 100%; margin-top: 4px; height: 36px; }
+	.music-body { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+	.music-list { max-height: 46vh; overflow: auto; border: 1px solid var(--border); border-radius: 12px; }
+	.music-item { display: flex; gap: 8px; align-items: center; padding: 9px 12px; cursor: pointer; border-bottom: 1px solid var(--border); font-size: 13px; transition: background .12s; }
+	.music-item:last-child { border-bottom: 0; }
+	.music-item:hover { background: var(--panel2); }
+	.music-item.active { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+	.music-item.active .nm { color: var(--accent); font-weight: 700; }
+	.music-item .idx { width: 22px; text-align: right; color: var(--muted); font-size: 12px; flex: 0 0 auto; }
+	.music-item .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.music-item .ar { color: var(--muted); font-size: 12px; white-space: nowrap; max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
+	.music-lyric { max-height: 46vh; overflow: auto; border: 1px solid var(--border); border-radius: 12px; padding: 16px 14px; text-align: center; font-size: 13px; line-height: 2; color: var(--muted); }
+	.music-lyric .ly { transition: color .2s, transform .2s; }
+	.music-lyric .ly.on { color: var(--accent); font-weight: 700; }
+	.music-empty { padding: 22px; text-align: center; color: var(--muted); font-size: 13px; }
+	/* 扩展管理 */
+	.ext-sub { color: var(--muted); font-size: 12px; display: block; margin-top: 2px; }
+	.tax-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 12px; }
+	.photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-top: 10px; }
+	.photo-cell { position: relative; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); }
+	.photo-cell img { width: 100%; height: 84px; object-fit: cover; display: block; }
+	.photo-cell button { position: absolute; top: 4px; right: 4px; padding: 1px 6px; font-size: 11px; border-radius: 6px; border: 0; background: rgba(0,0,0,.6); color: #fff; cursor: pointer; }
+	.link-row { display: grid; grid-template-columns: 1fr 1fr 2fr auto; gap: 6px; margin-bottom: 6px; }
+	@media (max-width: 720px) {
+		.music-body { grid-template-columns: 1fr; }
+		.link-row { grid-template-columns: 1fr; }
+	}
 </style>
 </head>
 <body>
@@ -297,6 +330,7 @@
 			<button class="btn primary" id="newPostBtn">＋ 新建文章</button>
 			<button class="btn" id="newDynamicBtn">＋ 新建动态</button>
 			<button class="btn" id="manageBtn">内容管理</button>
+			<button class="btn" id="extBtn">扩展管理</button>
 		</div>
 		<div class="mod-list" id="modList"></div>
 	</aside>
@@ -306,6 +340,7 @@
 			<span class="path-chip" id="fileChip" style="display:none"></span>
 			<span class="dirty-dot" id="dirtyDot" title="有未保存改动"></span>
 			<div class="spacer"></div>
+			<button class="btn ghost" id="musicBtn">音乐</button>
 			<button class="btn ghost" id="gitBtn">提交并推送</button>
 			<button class="btn ghost" id="logoutBtn">退出</button>
 			<button class="btn ghost icon" id="themeBtn" title="切换主题">◐</button>
@@ -363,6 +398,47 @@
 		<div class="modal-foot" id="itemFoot"></div>
 	</div>
 </div>
+<div class="modal-mask" id="extMask">
+	<div class="modal wide">
+		<header><span class="m-title">扩展管理</span><div class="spacer"></div><button class="btn ghost icon" id="extClose">✕</button></header>
+		<div class="form-body">
+			<div class="tabs" id="extTabs">
+				<button class="tab active" data-tab="album">相册</button>
+				<button class="tab" data-tab="project">项目</button>
+				<button class="tab" data-tab="tag">标签</button>
+				<button class="tab" data-tab="series">系列</button>
+				<button class="tab" data-tab="about">关于我</button>
+				<div class="spacer"></div>
+				<button class="btn primary small" id="extNew">＋ 新建</button>
+			</div>
+			<div id="extBody" class="manage-list"><div class="empty">加载中…</div></div>
+		</div>
+	</div>
+</div>
+
+<div class="modal-mask" id="musicMask">
+	<div class="modal wide">
+		<header><span class="m-title">音乐播放器</span><div class="spacer"></div>
+			<button class="btn ghost small" id="musicRefresh">刷新歌单</button>
+			<button class="btn ghost icon" id="musicClose">✕</button></header>
+		<div class="form-body">
+			<div class="music-top">
+				<img id="musicCover" class="music-cover" alt="" />
+				<div class="music-info">
+					<div id="musicName" class="music-name">未选择歌曲</div>
+					<div id="musicArtist" class="music-artist"></div>
+					<div id="musicMode" class="music-mode"></div>
+					<audio id="musicAudio" controls preload="none"></audio>
+				</div>
+			</div>
+			<div class="music-body">
+				<div id="musicList" class="music-list"><div class="music-empty">加载中…</div></div>
+				<div id="musicLyric" class="music-lyric"><div class="music-empty">选择歌曲后显示歌词</div></div>
+			</div>
+		</div>
+	</div>
+</div>
+
 <div id="toasts"></div>
 
 <script>
@@ -432,19 +508,19 @@
 			fr.readAsDataURL(file);
 		});
 	}
-	async function uploadFile(file) {
+	async function uploadFile(file, album) {
 		const dataUrl = await readFileBase64(file);
 		const res = await fetch("/__admin/api/upload", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ name: file.name, data: dataUrl }),
+			body: JSON.stringify({ name: file.name, data: dataUrl, album: album || "" }),
 		});
 		const data = await res.json();
 		if (!data.ok) throw new Error(data.error || "上传失败");
 		return data.url;
 	}
 	/** 给输入框旁挂一个上传按钮，上传完成后回调 url */
-	function attachUploader(container, kind, onDone) {
+	function attachUploader(container, kind, onDone, getAlbum) {
 		const up = el("button", "btn upload-btn", "上传");
 		const fi = document.createElement("input");
 		fi.type = "file";
@@ -457,7 +533,9 @@
 			up.classList.add("busy");
 			up.textContent = "上传中…";
 			try {
-				const url = await uploadFile(f);
+				const album = typeof getAlbum === "function" ? String(getAlbum() || "").trim() : "";
+				if (typeof getAlbum === "function" && !album) throw new Error("请先填写相册 id");
+				const url = await uploadFile(f, album);
 				onDone(url);
 				toast("已上传：" + url, "ok");
 			} catch (e) {
@@ -1395,6 +1473,598 @@
 	$("gitBtn").addEventListener("click", openGit);
 	$("gitClose").addEventListener("click", () => $("gitMask").classList.remove("show"));
 	$("gitMask").addEventListener("click", (e) => { if (e.target === $("gitMask")) $("gitMask").classList.remove("show"); });
+
+	/* ── 音乐播放器 ── */
+	const music = { items: [], lyrics: [], idx: -1 };
+
+	function parseLrc(text) {
+		const out = [];
+		for (const line of String(text).split(/\r?\n/)) {
+			const times = [...line.matchAll(/\[(\d{1,3}):(\d{1,2}(?:\.\d+)?)\]/g)];
+			if (!times.length) continue;
+			const content = line.replace(/\[[^\]]*\]/g, "").trim();
+			if (!content) continue;
+			for (const t of times) out.push({ time: Number(t[1]) * 60 + parseFloat(t[2]), text: content });
+		}
+		return out.sort((a, b) => a.time - b.time);
+	}
+
+	function renderMusicList() {
+		const box = $("musicList");
+		box.innerHTML = "";
+		if (!music.items.length) {
+			box.appendChild(el("div", "music-empty", "歌单为空。可在「配置 → 音乐播放器」中添加本地歌曲，或切换为 Meting 模式。"));
+			return;
+		}
+		music.items.forEach((it, i) => {
+			const rowEl = el("div", "music-item" + (i === music.idx ? " active" : ""));
+			rowEl.appendChild(el("span", "idx", String(i + 1)));
+			rowEl.appendChild(el("span", "nm", it.name || "未知歌曲"));
+			rowEl.appendChild(el("span", "ar", it.artist || ""));
+			rowEl.addEventListener("click", () => playMusic(i));
+			box.appendChild(rowEl);
+		});
+	}
+
+	async function loadMusic() {
+		$("musicList").innerHTML = '<div class="music-empty">加载歌单…</div>';
+		try {
+			const res = await fetch("/__admin/api/music/playlist");
+			const data = await res.json();
+			if (!data.ok) throw new Error(data.error || "获取歌单失败");
+			music.items = data.items || [];
+			$("musicMode").textContent =
+				(data.mode === "meting" ? "Meting 实时歌单" : "本地歌单") + " · " + music.items.length + " 首";
+			renderMusicList();
+		} catch (e) {
+			$("musicList").innerHTML = "";
+			$("musicList").appendChild(el("div", "music-empty", "加载失败：" + e.message));
+		}
+	}
+
+	async function playMusic(i) {
+		const it = music.items[i];
+		if (!it) return;
+		music.idx = i;
+		renderMusicList();
+		$("musicName").textContent = it.name;
+		$("musicArtist").textContent = it.artist || "";
+		const cover = $("musicCover");
+		if (it.cover) {
+			cover.src = it.cover;
+			cover.style.visibility = "visible";
+		} else {
+			cover.removeAttribute("src");
+			cover.style.visibility = "hidden";
+		}
+		const audio = $("musicAudio");
+		audio.src = it.url;
+		audio.play().catch((e) => toast("播放失败：" + e.message, "err"));
+		await loadLyric(it);
+	}
+
+	async function loadLyric(it) {
+		const box = $("musicLyric");
+		music.lyrics = [];
+		box.innerHTML = '<div class="music-empty">加载歌词…</div>';
+		if (!it.lrc) {
+			box.innerHTML = '<div class="music-empty">暂无歌词</div>';
+			return;
+		}
+		try {
+			const res = await fetch("/__admin/api/music/lyric?src=" + encodeURIComponent(it.lrc));
+			const data = await res.json();
+			if (!data.ok) throw new Error(data.error || "歌词获取失败");
+			music.lyrics = parseLrc(data.text || "");
+			box.innerHTML = "";
+			if (!music.lyrics.length) {
+				box.innerHTML = '<div class="music-empty">暂无歌词</div>';
+				return;
+			}
+			music.lyrics.forEach((l, i) => {
+				const line = el("div", "ly", l.text);
+				line.dataset.i = String(i);
+				box.appendChild(line);
+			});
+		} catch (e) {
+			box.innerHTML = '<div class="music-empty">歌词加载失败：' + e.message + "</div>";
+		}
+	}
+
+	function syncLyric() {
+		if (!music.lyrics.length) return;
+		const box = $("musicLyric");
+		const t = $("musicAudio").currentTime;
+		let idx = -1;
+		for (let i = 0; i < music.lyrics.length; i++) {
+			if (music.lyrics[i].time <= t + 0.15) idx = i;
+			else break;
+		}
+		box.querySelectorAll(".ly.on").forEach((n) => n.classList.remove("on"));
+		if (idx < 0) return;
+		const cur = box.querySelector('.ly[data-i="' + idx + '"]');
+		if (cur) {
+			cur.classList.add("on");
+			cur.scrollIntoView({ block: "center", behavior: "smooth" });
+		}
+	}
+
+	$("musicBtn").addEventListener("click", () => {
+		$("musicMask").classList.add("show");
+		if (!music.items.length) loadMusic();
+	});
+	$("musicRefresh").addEventListener("click", () => loadMusic());
+	$("musicClose").addEventListener("click", () => $("musicMask").classList.remove("show"));
+	$("musicMask").addEventListener("click", (e) => { if (e.target === $("musicMask")) $("musicMask").classList.remove("show"); });
+	$("musicAudio").addEventListener("timeupdate", syncLyric);
+	$("musicAudio").addEventListener("ended", () => {
+		if (music.items.length) playMusic((music.idx + 1) % music.items.length);
+	});
+
+	/* ── 扩展管理：相册 / 项目 / 标签 / 系列 / 关于我 ── */
+	let extTab = "album";
+
+	function miRow(title, subs, actions) {
+		const rowEl = el("div", "mi-row");
+		const main = el("div", "mi-main");
+		main.appendChild(el("div", "mi-title", title));
+		const sub = el("div", "mi-sub");
+		for (const s of subs) if (s) sub.appendChild(el("span", null, s));
+		main.appendChild(sub);
+		rowEl.appendChild(main);
+		const act = el("div", "mi-act");
+		for (const a of actions) act.appendChild(a);
+		rowEl.appendChild(act);
+		return rowEl;
+	}
+
+	function formActions(cancelLabel, okText, okFn) {
+		const bar = el("div");
+		bar.style.cssText = "display:flex;gap:8px;justify-content:flex-end;margin-top:14px";
+		if (cancelLabel) {
+			const c = el("button", "btn ghost", cancelLabel);
+			c.addEventListener("click", () => loadExt());
+			bar.appendChild(c);
+		}
+		const ok = el("button", "btn primary", okText);
+		ok.addEventListener("click", async () => {
+			ok.disabled = true;
+			try {
+				await okFn();
+			} catch (e) {
+				toast(e.message || String(e), "err");
+			} finally {
+				ok.disabled = false;
+			}
+		});
+		bar.appendChild(ok);
+		return bar;
+	}
+
+	function openExt(tab) {
+		if (tab) extTab = tab;
+		$("extMask").classList.add("show");
+		$("extTabs").querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === extTab));
+		$("extNew").style.display = extTab === "about" ? "none" : "";
+		$("extNew").textContent =
+			extTab === "album" ? "＋ 新建相册" : extTab === "project" ? "＋ 新建项目" : extTab === "tag" ? "＋ 新建标签" : "＋ 新建系列";
+		loadExt();
+	}
+
+	async function loadExt() {
+		const body = $("extBody");
+		body.innerHTML = '<div class="empty">加载中…</div>';
+		try {
+			if (extTab === "album") return await renderAlbums(body);
+			if (extTab === "project") return await renderProjects(body);
+			if (extTab === "tag" || extTab === "series") return await renderTaxonomy(body, extTab);
+			return await renderAbout(body);
+		} catch (e) {
+			body.innerHTML = "";
+			body.appendChild(el("div", "notice", "加载失败：" + e.message));
+		}
+	}
+
+	async function renderAlbums(body) {
+		const res = await fetch("/__admin/api/gallery/list");
+		const data = await res.json();
+		if (!data.ok) throw new Error(data.error || "加载失败");
+		body.innerHTML = "";
+		if (!data.albums.length) body.appendChild(el("div", "empty", "还没有相册，点击右上角新建。"));
+		for (const a of data.albums) {
+			const edit = el("button", "btn ghost small", "编辑");
+			edit.addEventListener("click", () => openAlbumForm(a, a.id));
+			const del = el("button", "btn ghost small", "删除");
+			del.addEventListener("click", () => deleteAlbum(a));
+			body.appendChild(
+				miRow(a.name || a.id, ["id：" + a.id, a.date, (a.tags || []).join(" / "), a.photoCount + " 张照片", a.password ? "加密" : ""], [
+					edit,
+					del,
+				]),
+			);
+		}
+	}
+
+	function openAlbumForm(album, originalId) {
+		const a = album || {};
+		const body = $("extBody");
+		body.innerHTML = "";
+		const isEdit = !!originalId;
+		body.appendChild(el("div", "notice", isEdit ? "编辑相册「" + (a.name || a.id) + "」" : "新建相册"));
+		const id = makeInput("text", { placeholder: "相册 id：字母/数字/短横线" });
+		id.value = a.id || "";
+		const name = makeInput("text", { placeholder: "相册名称" });
+		name.value = a.name || "";
+		const desc = document.createElement("textarea");
+		desc.rows = 2;
+		desc.placeholder = "相册描述";
+		desc.value = a.description || "";
+		const loc = makeInput("text", { placeholder: "拍摄地点，可留空" });
+		loc.value = a.location || "";
+		const date = makeInput("date", { value: a.date || todayStr() });
+		const tags = makeInput("text", { placeholder: "标签，逗号分隔" });
+		tags.value = (a.tags || []).join(", ");
+		const pwd = makeInput("text", { placeholder: "访问密码，留空则公开" });
+		pwd.value = a.password || "";
+		const hint = makeInput("text", { placeholder: "密码提示，可留空" });
+		hint.value = a.passwordHint || "";
+
+		body.appendChild(grid2(row("相册 id", id), row("名称", name)));
+		body.appendChild(row("描述", desc));
+		body.appendChild(grid2(row("地点", loc), row("日期", date)));
+		body.appendChild(grid2(row("标签", tags), row("访问密码", pwd)));
+		body.appendChild(row("密码提示", hint));
+
+		const photosWrap = el("div");
+		const upRow = el("div", "ctrl-row");
+		attachUploader(upRow, "image", () => refreshPhotos(), () => id.value.trim());
+		upRow.appendChild(el("span", "ext-sub", "照片保存到 public/gallery/<id>/"));
+		body.appendChild(row("上传照片", upRow));
+		body.appendChild(photosWrap);
+
+		async function refreshPhotos() {
+			photosWrap.innerHTML = "";
+			const aid = id.value.trim();
+			if (!aid) {
+				photosWrap.appendChild(el("div", "empty", "填写相册 id 后可上传并管理照片"));
+				return;
+			}
+			const r = await fetch("/__admin/api/gallery/photos?id=" + encodeURIComponent(aid));
+			const d = await r.json();
+			if (!d.ok) return;
+			if (!d.photos.length) {
+				photosWrap.appendChild(el("div", "empty", "这个相册还没有照片"));
+				return;
+			}
+			const grid = el("div", "photo-grid");
+			for (const p of d.photos) {
+				const cell = el("div", "photo-cell");
+				const img = document.createElement("img");
+				img.src = p.url;
+				img.loading = "lazy";
+				cell.appendChild(img);
+				const rm = el("button", null, "✕");
+				rm.addEventListener("click", async () => {
+					if (!confirm("删除这张照片？")) return;
+					await fetch("/__admin/api/gallery/photo/delete", {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ id: aid, name: p.name }),
+					});
+					refreshPhotos();
+				});
+				cell.appendChild(rm);
+				grid.appendChild(cell);
+			}
+			photosWrap.appendChild(grid);
+		}
+
+		body.appendChild(
+			formActions("返回", isEdit ? "保存修改" : "创建相册", async () => {
+				const res = await fetch("/__admin/api/gallery/save", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({
+						originalId: originalId || "",
+						album: {
+							id: id.value.trim(),
+							name: name.value.trim(),
+							description: desc.value,
+							location: loc.value.trim(),
+							date: date.value,
+							tags: tags.value,
+							password: pwd.value.trim(),
+							passwordHint: hint.value.trim(),
+						},
+					}),
+				});
+				const data = await res.json();
+				if (!data.ok) throw new Error(data.error || "保存失败");
+				toast("相册已保存", "ok");
+				await loadExt();
+			}),
+		);
+		refreshPhotos();
+	}
+
+	async function deleteAlbum(a) {
+		if (!confirm(`删除相册「${a.name || a.id}」？可选择同时删除它的照片目录。`)) return;
+		const delDir = confirm("是否同时删除该相册的照片目录（public/gallery/" + a.id + "）？\n点「确定」删除目录，点「取消」只从列表移除。");
+		const res = await fetch("/__admin/api/gallery/delete", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ id: a.id, deleteDir: delDir }),
+		});
+		const data = await res.json();
+		if (!data.ok) return toast("删除失败：" + data.error, "err");
+		toast("相册已删除", "ok");
+		loadExt();
+	}
+
+	async function renderProjects(body) {
+		const res = await fetch("/__admin/api/content/list?type=project");
+		const data = await res.json();
+		if (!data.ok) throw new Error(data.error || "加载失败");
+		body.innerHTML = "";
+		if (!data.items.length) body.appendChild(el("div", "empty", "还没有项目，点击右上角新建。"));
+		for (const it of data.items) {
+			const edit = el("button", "btn ghost small", "编辑");
+			edit.addEventListener("click", () => editProject(it));
+			const del = el("button", "btn ghost small", "删除");
+			del.addEventListener("click", () => deleteProject(it));
+			body.appendChild(
+				miRow(it.title || it.name, [it.date, it.status || "", (it.tags || []).join(" / ")], [edit, del]),
+			);
+		}
+	}
+
+	async function editProject(it) {
+		const res = await fetch("/__admin/api/content/item?type=project&file=" + encodeURIComponent(it.name));
+		const data = await res.json();
+		if (!data.ok) return toast("读取失败：" + data.error, "err");
+		openProjectForm({ file: data.file, name: it.name, meta: data.meta, content: data.content });
+	}
+
+	async function deleteProject(it) {
+		if (!confirm(`确定删除项目「${it.title || it.name}」吗？`)) return;
+		const res = await fetch("/__admin/api/content/delete", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ type: "project", file: it.name }),
+		});
+		const data = await res.json();
+		if (!data.ok) return toast("删除失败：" + data.error, "err");
+		toast("项目已删除", "ok");
+		loadExt();
+	}
+
+	function openProjectForm(existing) {
+		const meta = existing ? existing.meta || {} : {};
+		const body = $("extBody");
+		body.innerHTML = "";
+		body.appendChild(el("div", "notice", existing ? "编辑项目「" + (meta.title || "?") + "」" : "新建项目"));
+		const title = makeInput("text", { placeholder: "项目名称（必填）" });
+		title.value = meta.title || "";
+		const slug = makeInput("text", { placeholder: "文件名/slug，留空自动生成" });
+		if (existing) {
+			slug.value = existing.name || "";
+			slug.disabled = true;
+		}
+		const date = makeInput("date", { value: String(meta.published || "").slice(0, 10) || todayStr() });
+		const order = makeInput("number", { value: meta.order !== undefined ? String(meta.order) : "100", step: "1" });
+		const status = makeInput("text", { placeholder: "如 published / in-progress" });
+		status.value = meta.status || "published";
+		const tags = makeInput("text", { placeholder: "标签，逗号分隔" });
+		tags.value = Array.isArray(meta.tags) ? meta.tags.join(", ") : "";
+		const desc = document.createElement("textarea");
+		desc.rows = 2;
+		desc.placeholder = "项目简介";
+		desc.value = meta.description || "";
+		const image = makeInput("text", { placeholder: "封面图路径，可上传" });
+		image.value = meta.image || "";
+		const imgRow = el("div", "ctrl-row");
+		imgRow.appendChild(image);
+		attachUploader(imgRow, "image", (u) => { image.value = u; });
+		const content = document.createElement("textarea");
+		content.rows = 8;
+		content.placeholder = "项目正文（Markdown）";
+		content.value = existing ? existing.content || "" : "";
+
+		const links = Array.isArray(meta.link) ? meta.link.map((l) => ({ label: l.label || "", icon: l.icon || "", value: l.value || "" })) : [];
+		const linksWrap = el("div");
+		function renderLinks() {
+			linksWrap.innerHTML = "";
+			links.forEach((l, i) => {
+				const r = el("div", "link-row");
+				const lb = makeInput("text", { placeholder: "label" });
+				lb.value = l.label;
+				const ic = makeInput("text", { placeholder: "icon" });
+				ic.value = l.icon;
+				const vv = makeInput("text", { placeholder: "value / URL" });
+				vv.value = l.value;
+				lb.addEventListener("input", () => { l.label = lb.value; });
+				ic.addEventListener("input", () => { l.icon = ic.value; });
+				vv.addEventListener("input", () => { l.value = vv.value; });
+				const rm = el("button", "btn ghost small", "✕");
+				rm.addEventListener("click", () => { links.splice(i, 1); renderLinks(); });
+				r.appendChild(lb);
+				r.appendChild(ic);
+				r.appendChild(vv);
+				r.appendChild(rm);
+				linksWrap.appendChild(r);
+			});
+			const add = el("button", "btn ghost small", "＋ 添加链接");
+			add.addEventListener("click", () => {
+				links.push({ label: "", icon: "", value: "" });
+				renderLinks();
+			});
+			linksWrap.appendChild(add);
+		}
+		renderLinks();
+
+		body.appendChild(grid2(row("名称", title), row("文件名 / slug", slug)));
+		body.appendChild(grid2(row("发布日期", date), row("排序 order", order)));
+		body.appendChild(grid2(row("状态", status), row("标签", tags)));
+		body.appendChild(row("简介", desc));
+		body.appendChild(row("封面图", imgRow));
+		body.appendChild(row("外部链接", linksWrap));
+		body.appendChild(row("正文", content));
+		body.appendChild(
+			formActions("返回", existing ? "保存修改" : "创建项目", async () => {
+				const payload = {
+					title: title.value.trim(),
+					slug: slug.value.trim(),
+					published: date.value,
+					order: order.value === "" ? undefined : Number(order.value),
+					description: desc.value,
+					image: image.value.trim(),
+					status: status.value.trim(),
+					tags: tags.value,
+					links: links.filter((l) => l.label || l.value),
+					content: content.value,
+				};
+				if (!payload.title) throw new Error("项目名称不能为空");
+				const url = existing ? "/__admin/api/content/update" : "/__admin/api/projects/new";
+				const reqBody = existing ? { ...payload, type: "project", file: existing.file } : payload;
+				const res = await fetch(url, {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify(reqBody),
+				});
+				const data = await res.json();
+				if (!data.ok) throw new Error(data.error || "保存失败");
+				toast(existing ? "项目已更新" : "项目已创建", "ok");
+				await loadExt();
+			}),
+		);
+	}
+
+	async function renderTaxonomy(body, kind) {
+		const res = await fetch("/__admin/api/taxonomy?kind=" + kind);
+		const data = await res.json();
+		if (!data.ok) throw new Error(data.error || "加载失败");
+		const label = kind === "tag" ? "标签" : "系列";
+		body.innerHTML = "";
+		body.appendChild(
+			el("div", "notice", kind === "tag" ? "标签由文章 frontmatter 的 tags 汇总。" : "系列由文章 frontmatter 的 series 汇总。"),
+		);
+		if (!data.list.length) body.appendChild(el("div", "empty", "暂无" + label));
+		for (const item of data.list) {
+			const rename = el("button", "btn ghost small", "重命名");
+			rename.addEventListener("click", () => renameTaxonomy(kind, item));
+			const del = el("button", "btn ghost small", "删除");
+			del.addEventListener("click", () => deleteTaxonomy(kind, item));
+			const titles = item.files.map((f) => f.title).join("、");
+			body.appendChild(miRow(item.name, [item.count + " 篇文章", titles.slice(0, 60)], [rename, del]));
+		}
+	}
+
+	async function renameTaxonomy(kind, item) {
+		const label = kind === "tag" ? "标签" : "系列";
+		const to = prompt("将" + label + "「" + item.name + "」重命名为：", item.name);
+		if (!to || !to.trim() || to.trim() === item.name) return;
+		const res = await fetch("/__admin/api/taxonomy/rename", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ kind, from: item.name, to: to.trim() }),
+		});
+		const data = await res.json();
+		if (!data.ok) return toast("重命名失败：" + data.error, "err");
+		toast("已更新 " + data.changed + " 篇文章", "ok");
+		loadExt();
+	}
+
+	async function deleteTaxonomy(kind, item) {
+		const label = kind === "tag" ? "标签" : "系列";
+		if (!confirm(`从所有文章中移除${label}「${item.name}」？（影响 ${item.count} 篇）`)) return;
+		const res = await fetch("/__admin/api/taxonomy/delete", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ kind, name: item.name }),
+		});
+		const data = await res.json();
+		if (!data.ok) return toast("删除失败：" + data.error, "err");
+		toast("已更新 " + data.changed + " 篇文章", "ok");
+		loadExt();
+	}
+
+	async function openTaxonomyNew(kind) {
+		const body = $("extBody");
+		body.innerHTML = '<div class="empty">加载文章列表…</div>';
+		const res = await fetch("/__admin/api/content/list?type=post");
+		const data = await res.json();
+		const posts = (data.items || []).filter((p) => !p.archived);
+		const label = kind === "tag" ? "标签" : "系列";
+		body.innerHTML = "";
+		body.appendChild(
+			el("div", "notice", kind === "tag" ? "创建标签 = 把它添加到所选文章。" : "创建系列 = 把所选文章的 series 设为该名称（会覆盖原有系列）。"),
+		);
+		const name = makeInput("text", { placeholder: "新" + label + "名称" });
+		body.appendChild(row(label + "名称", name));
+		const list = el("div", "manage-list");
+		list.style.maxHeight = "38vh";
+		const checks = [];
+		for (const p of posts) {
+			const cr = checkRow(p.title || p.name, false);
+			checks.push({ file: p.name, cb: cr.cb });
+			list.appendChild(cr.el);
+		}
+		body.appendChild(row("选择文章", list));
+		body.appendChild(
+			formActions("返回", "创建并应用", async () => {
+				const value = name.value.trim();
+				if (!value) throw new Error("名称不能为空");
+				const files = checks.filter((c) => c.cb.checked).map((c) => c.file);
+				const r = await fetch("/__admin/api/taxonomy/apply", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ kind, name: value, files }),
+				});
+				const d = await r.json();
+				if (!d.ok) throw new Error(d.error || "创建失败");
+				toast("已更新 " + d.changed + " 篇文章", "ok");
+				await loadExt();
+			}),
+		);
+	}
+
+	async function renderAbout(body) {
+		const res = await fetch("/__admin/api/about");
+		const data = await res.json();
+		if (!data.ok) throw new Error(data.error || "加载失败");
+		body.innerHTML = "";
+		body.appendChild(el("div", "notice", "编辑 src/content/spec/about.md 的正文（Markdown），保存后页面热更新。"));
+		const ta = document.createElement("textarea");
+		ta.rows = 20;
+		ta.value = data.content || "";
+		ta.style.fontFamily = "var(--mono)";
+		ta.style.fontSize = "12.5px";
+		body.appendChild(ta);
+		body.appendChild(
+			formActions(null, "保存关于我", async () => {
+				const r = await fetch("/__admin/api/about", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ content: ta.value }),
+				});
+				const d = await r.json();
+				if (!d.ok) throw new Error(d.error || "保存失败");
+				toast("已保存", "ok");
+			}),
+		);
+	}
+
+	$("extBtn").addEventListener("click", () => openExt("album"));
+	$("extClose").addEventListener("click", () => $("extMask").classList.remove("show"));
+	$("extMask").addEventListener("click", (e) => { if (e.target === $("extMask")) $("extMask").classList.remove("show"); });
+	$("extTabs").querySelectorAll(".tab").forEach((t) => {
+		t.addEventListener("click", () => openExt(t.dataset.tab));
+	});
+	$("extNew").addEventListener("click", () => {
+		if (extTab === "album") openAlbumForm(null, "");
+		else if (extTab === "project") openProjectForm(null);
+		else if (extTab === "tag" || extTab === "series") openTaxonomyNew(extTab);
+	});
 
 	loadModules().catch((e) => {
 		$("modList").innerHTML = "";

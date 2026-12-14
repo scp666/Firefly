@@ -17,7 +17,7 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { getModule, listModules } from "./registry.mjs";
-import { applyOps, readModuleTree, readRaw } from "./core.mjs";
+import { applyOps, readModuleTree, readRaw, readModuleValue } from "./core.mjs";
 import {
 	SESSION_COOKIE,
 	SESSION_MAX_AGE,
@@ -41,6 +41,13 @@ const ARCHIVE_POSTS_DIR = path.join(ARCHIVE_DIR, "posts");
 const ARCHIVE_DYNAMIC_DIR = path.join(ARCHIVE_DIR, "dynamic");
 const PUBLIC_DIR = path.join(PROJECT_ROOT, "public");
 const UPLOAD_DIR = path.join(PUBLIC_DIR, "uploads");
+const GALLERY_DIR = path.join(PUBLIC_DIR, "gallery");
+const PROJECTS_DIR = path.join(PROJECT_ROOT, "src", "content", "projects");
+const SPEC_DIR = path.join(PROJECT_ROOT, "src", "content", "spec");
+const ABOUT_FILE = path.join(SPEC_DIR, "about.md");
+const GALLERY_CONFIG = path.join(CONFIG_DIR, "galleryConfig.ts");
+const MUSIC_CONFIG = path.join(CONFIG_DIR, "musicConfig.ts");
+const IMAGE_EXT = new Set(["jpg", "jpeg", "png", "gif", "webp", "avif", "svg", "ico"]);
 const ALLOWED_UPLOAD_EXT = new Set([
 	"jpg", "jpeg", "png", "gif", "webp", "avif", "svg", "ico",
 	"mp3", "ogg", "wav", "flac", "m4a", "aac",
@@ -203,6 +210,7 @@ function uniqueName(dir, base, ext) {
 const CONTENT_TYPES = {
 	post: { dir: POSTS_DIR, prefix: "src/content/posts" },
 	dynamic: { dir: DYNAMIC_DIR, prefix: "src/content/dynamic" },
+	project: { dir: PROJECTS_DIR, prefix: "src/content/projects" },
 };
 const ARCHIVE_TYPES = {
 	post: { dir: ARCHIVE_POSTS_DIR, prefix: "archive/posts" },
@@ -292,23 +300,31 @@ function listOne(type, archived) {
 		.filter((f) => f.endsWith(".md"))
 		.map((f) => {
 			const abs = path.join(cfg.dir, f);
-			const { fm, body } = parseFrontmatter(fs.readFileSync(abs, "utf8"));
+			const raw = fs.readFileSync(abs, "utf8");
+			const { fm, body } = type === "project" ? parseProjectFm(raw) : parseFrontmatter(raw);
 			const st = fs.statSync(abs);
+			const named = type === "post" || type === "project";
 			return {
 				type,
 				archived: !!archived,
 				file: `${cfg.prefix}/${f}`,
 				name: f,
-				title: type === "post" ? fm.title || f.replace(/\.md$/, "") : String(body).replace(/\s+/g, " ").slice(0, 60),
+				title: named ? fm.title || f.replace(/\.md$/, "") : String(body).replace(/\s+/g, " ").slice(0, 60),
 				published: String(fm.published || ""),
 				date: String(fm.published || "").slice(0, 10),
 				category: fm.category || "",
 				tags: Array.isArray(fm.tags) ? fm.tags : [],
+				status: fm.status || "",
 				draft: !!fm.draft,
 				location: fm.location || "",
 				pinned: !!fm.pinned,
 				mtime: st.mtimeMs,
-				preview: type === "post" ? `/posts/${f.replace(/\.md$/, "")}/` : "/dynamic/",
+				preview:
+					type === "post"
+						? `/posts/${f.replace(/\.md$/, "")}/`
+						: type === "project"
+							? `/projects/${f.replace(/\.md$/, "")}/`
+							: "/dynamic/",
 			};
 		});
 }
@@ -329,7 +345,313 @@ function contentAbs(type, file, archived) {
 	return { abs, base, cfg };
 }
 
+/* ───────────── 项目（projects）───────────── */
+
+function yamlScalarInto(obj, key, rawVal) {
+	const v = String(rawVal ?? "").trim();
+	if (v === "") obj[key] = "";
+	else if (v === "true" || v === "false") obj[key] = v === "true";
+	else if (/^-?\d+(\.\d+)?$/.test(v)) obj[key] = Number(v);
+	else obj[key] = unquoteYaml(v);
+}
+
+/** 解析项目 frontmatter：支持标量、内联数组、块状列表（tags / link） */
+function parseProjectFm(raw) {
+	const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(raw);
+	if (!m) return { fm: {}, body: raw };
+	const lines = m[1].split(/\r?\n/);
+	const fm = {};
+	for (let i = 0; i < lines.length; i++) {
+		const mm = /^([A-Za-z0-9_]+):\s*(.*)$/.exec(lines[i]);
+		if (!mm) continue;
+		const key = mm[1];
+		const val = mm[2].trim();
+		if (val !== "") {
+			if (val.startsWith("[") && val.endsWith("]")) {
+				fm[key] = val
+					.slice(1, -1)
+					.split(",")
+					.map((s) => unquoteYaml(s.trim()))
+					.filter(Boolean);
+			} else {
+				yamlScalarInto(fm, key, val);
+			}
+			continue;
+		}
+		const items = [];
+		let j = i + 1;
+		while (j < lines.length && /^\s*-\s+/.test(lines[j])) {
+			const rest = lines[j].replace(/^\s*-\s+/, "").trim();
+			const km = /^([A-Za-z0-9_]+):\s*(.*)$/.exec(rest);
+			if (km) {
+				const obj = {};
+				yamlScalarInto(obj, km[1], km[2]);
+				j += 1;
+				while (j < lines.length) {
+					const km2 = /^\s{2,}([A-Za-z0-9_]+):\s*(.*)$/.exec(lines[j]);
+					if (km2 && !/^\s*-\s+/.test(lines[j])) {
+						yamlScalarInto(obj, km2[1], km2[2]);
+						j += 1;
+					} else break;
+				}
+				items.push(obj);
+				continue;
+			}
+			items.push(unquoteYaml(rest));
+			j += 1;
+		}
+		fm[key] = items;
+		i = j - 1;
+	}
+	return { fm, body: (m[2] || "").replace(/^\n+/, "").replace(/\n+$/, "") };
+}
+
+function serializeProject(f) {
+	const tags = Array.isArray(f.tags)
+		? f.tags
+		: String(f.tags || "")
+				.split(/[,，]/)
+				.map((s) => s.trim())
+				.filter(Boolean);
+	const date = /^\d{4}-\d{2}-\d{2}/.test(String(f.published || "")) ? String(f.published).slice(0, 10) : nowParts(TZ).date;
+	const links = Array.isArray(f.links) ? f.links.filter((l) => l && (l.label || l.value)) : [];
+	const lines = ["---", `title: ${q(f.title)}`, `published: ${date}`];
+	if (f.order !== undefined && f.order !== "" && Number.isFinite(Number(f.order))) lines.push(`order: ${Number(f.order)}`);
+	lines.push(
+		`description: ${q(f.description || "")}`,
+		`image: ${q(f.image || "")}`,
+		`status: ${q(f.status || "")}`,
+		`tags: [${tags.map(q).join(", ")}]`,
+	);
+	if (links.length) {
+		lines.push("link:");
+		for (const l of links) {
+			lines.push(`  - label: ${q(l.label || "")}`);
+			lines.push(`    icon: ${q(l.icon || "")}`);
+			lines.push(`    value: ${q(l.value || "")}`);
+		}
+	}
+	lines.push(`lang: ${q(f.lang || "")}`, "---", "", String(f.content || ""), "");
+	return lines.join("\n");
+}
+
+/* ───────────── 音乐歌单 ───────────── */
+
+async function fetchText(url, timeout = 20000) {
+	const r = await fetch(url, { signal: AbortSignal.timeout(timeout), headers: { "User-Agent": "FireflyAdminConsole/1.0" } });
+	if (!r.ok) throw new Error("HTTP " + r.status);
+	return await r.text();
+}
+
+function metingUrl(template, m) {
+	return template
+		.replace(/:server/g, m.server || "netease")
+		.replace(/:type/g, m.type || "playlist")
+		.replace(/:id/g, encodeURIComponent(String(m.id || "")))
+		.replace(/:r/g, String(Date.now()));
+}
+
+async function loadMusicPlaylist() {
+	const cfg = readModuleValue(MUSIC_CONFIG, "musicPlayerConfig");
+	const mode = cfg.mode === "meting" ? "meting" : "local";
+	if (mode === "meting") {
+		const m = cfg.meting || {};
+		if (!String(m.id || "").trim()) throw new Error("未配置 Meting 歌单 ID");
+		const templates = [m.api, ...(Array.isArray(m.fallbackApis) ? m.fallbackApis : [])].filter(Boolean);
+		let lastErr = null;
+		for (const t of templates) {
+			const apiUrl = metingUrl(t, m);
+			try {
+				const text = await fetchText(apiUrl);
+				let arr = null;
+				try {
+					const j = JSON.parse(text);
+					arr = Array.isArray(j) ? j : Array.isArray(j.data) ? j.data : null;
+				} catch {
+					arr = null;
+				}
+				if (!arr) throw new Error("接口返回不是歌曲列表");
+				const items = arr
+					.map((x) => ({
+						name: x.name || x.title || "未知歌曲",
+						artist: Array.isArray(x.artist) ? x.artist.join(" / ") : x.artist || x.author || x.singer || "",
+						url: x.url || "",
+						cover: x.pic || x.cover || "",
+						lrc: x.lrc || x.lyric || "",
+					}))
+					.filter((x) => x.url);
+				if (!items.length) throw new Error("歌单为空");
+				return { mode, source: apiUrl, items };
+			} catch (e) {
+				lastErr = e;
+			}
+		}
+		throw new Error("获取歌单失败：" + (lastErr?.message || "未知错误"));
+	}
+	const items = (cfg.local?.playlist || [])
+		.map((x) => ({ name: x.name || "未知歌曲", artist: x.artist || "", url: x.url || "", cover: x.cover || "", lrc: x.lrc || "" }))
+		.filter((x) => x.url);
+	return { mode, source: "local", items };
+}
+
+/* ───────────── 相册 ───────────── */
+
+function albumDirOf(id) {
+	const safe = String(id || "");
+	if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(safe)) return null;
+	const dir = path.join(GALLERY_DIR, safe);
+	return dir.startsWith(GALLERY_DIR) ? dir : null;
+}
+
+function readAlbums() {
+	const v = readModuleValue(GALLERY_CONFIG, "galleryConfig");
+	return Array.isArray(v.albums) ? v.albums : [];
+}
+
+function extOf(name) {
+	return (String(name).match(/\.([a-z0-9]+)$/i)?.[1] || "").toLowerCase();
+}
+
+function albumWithCount(a) {
+	const dir = albumDirOf(a.id);
+	let photoCount = 0;
+	if (dir && fs.existsSync(dir)) {
+		photoCount = fs.readdirSync(dir).filter((f) => IMAGE_EXT.has(extOf(f))).length;
+	}
+	return { ...a, photoCount };
+}
+
+function saveAlbum(rec, originalId) {
+	const albums = readAlbums();
+	const idx = albums.findIndex((x) => x.id === (originalId || rec.id));
+	const ops =
+		idx >= 0
+			? [{ op: "set", path: ["albums", idx], value: rec }]
+			: [{ op: "append", path: ["albums"], value: rec }];
+	const next = applyOps(GALLERY_CONFIG, "galleryConfig", ops, readRaw(GALLERY_CONFIG));
+	writeFileAtomic(GALLERY_CONFIG, next);
+}
+
+function removeAlbum(id) {
+	const albums = readAlbums();
+	const idx = albums.findIndex((x) => x.id === id);
+	if (idx < 0) return;
+	const next = applyOps(GALLERY_CONFIG, "galleryConfig", [{ op: "remove", path: ["albums", idx] }], readRaw(GALLERY_CONFIG));
+	writeFileAtomic(GALLERY_CONFIG, next);
+}
+
+/* ───────────── 标签 / 系列（基于文章 frontmatter）───────────── */
+
+function listPostsOnDisk() {
+	if (!fs.existsSync(POSTS_DIR)) return [];
+	return fs.readdirSync(POSTS_DIR).filter((f) => f.endsWith(".md")).sort();
+}
+
+function collectTaxonomy(kind) {
+	const map = new Map();
+	for (const f of listPostsOnDisk()) {
+		const raw = fs.readFileSync(path.join(POSTS_DIR, f), "utf8");
+		const { fm } = parseProjectFm(raw);
+		const names =
+			kind === "tag"
+				? Array.isArray(fm.tags)
+					? fm.tags
+					: []
+				: String(fm.series || "").trim()
+					? [String(fm.series).trim()]
+					: [];
+		for (const n of names) {
+			const key = String(n).trim();
+			if (!key) continue;
+			if (!map.has(key)) map.set(key, []);
+			map.get(key).push({ file: `src/content/posts/${f}`, name: f, title: fm.title || f.replace(/\.md$/, "") });
+		}
+	}
+	return [...map.entries()]
+		.map(([name, files]) => ({ name, count: files.length, files }))
+		.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}
+
+/** 改写文章 frontmatter 中的标签或系列；返回是否变化 */
+function rewritePostTaxonomy(raw, kind, fn) {
+	const m = /^(---\r?\n)([\s\S]*?)(\r?\n---\r?\n?)([\s\S]*)$/.exec(raw);
+	if (!m) return { out: raw, changed: false };
+	const lines = m[2].split(/\r?\n/);
+	if (kind === "tag") {
+		const idx = lines.findIndex((l) => /^tags:\s*/.test(l));
+		let current = [];
+		let end = idx;
+		if (idx >= 0) {
+			const val = lines[idx].replace(/^tags:\s*/, "").trim();
+			if (val.startsWith("[") && val.endsWith("]")) {
+				current = val
+					.slice(1, -1)
+					.split(",")
+					.map((s) => unquoteYaml(s.trim()))
+					.filter(Boolean);
+			} else if (val) {
+				current = [unquoteYaml(val)];
+			} else {
+				let j = idx + 1;
+				while (j < lines.length && /^\s*-\s+/.test(lines[j])) {
+					current.push(unquoteYaml(lines[j].replace(/^\s*-\s+/, "").trim()));
+					j += 1;
+				}
+				end = j - 1;
+			}
+		}
+		const next = fn(current.slice());
+		const same = next.length === current.length && next.every((v, i) => v === current[i]);
+		if (same) return { out: raw, changed: false };
+		const line = `tags: [${next.map(q).join(", ")}]`;
+		if (idx >= 0) lines.splice(idx, end - idx + 1, line);
+		else lines.push(line);
+	} else {
+		const idx = lines.findIndex((l) => /^series:\s*/.test(l));
+		const current = idx >= 0 ? unquoteYaml(lines[idx].replace(/^series:\s*/, "").trim()) : "";
+		const next = fn(current);
+		if (next === current) return { out: raw, changed: false };
+		if (!next) {
+			if (idx >= 0) lines.splice(idx, 1);
+		} else if (idx >= 0) {
+			lines[idx] = `series: ${q(next)}`;
+		} else {
+			lines.push(`series: ${q(next)}`);
+		}
+	}
+	const out = m[1] + lines.join("\n") + m[3] + m[4];
+	return { out, changed: out !== raw };
+}
+
+/* ───────────── 关于我 ───────────── */
+
+function readAbout() {
+	if (!fs.existsSync(ABOUT_FILE)) return { content: "" };
+	const raw = fs.readFileSync(ABOUT_FILE, "utf8");
+	const m = /^---\r?\n[\s\S]*?\r?\n---\r?\n?/.exec(raw);
+	const head = m ? m[0] : "";
+	return { content: raw.slice(head.length).replace(/^\n+/, "") };
+}
+
+function writeAbout(content) {
+	const prev = fs.existsSync(ABOUT_FILE) ? fs.readFileSync(ABOUT_FILE, "utf8") : "";
+	const m = /^---\r?\n[\s\S]*?\r?\n---\r?\n?/.exec(prev);
+	const head = m ? m[0] : "";
+	writeFileAtomic(ABOUT_FILE, head + String(content || "").replace(/\n+$/, "") + "\n");
+}
+
 /* ───────────── 插件 ───────────── */
+
+/** 供本地自动化测试引用（不影响插件运行） */
+export const __internal = {
+	parseProjectFm,
+	serializeProject,
+	collectTaxonomy,
+	rewritePostTaxonomy,
+	loadMusicPlaylist,
+	readAbout,
+	albumWithCount,
+};
 
 export function adminConsole() {
 	return {
@@ -540,7 +862,8 @@ export function adminConsole() {
 						const type = u.searchParams.get("type") || "post";
 						const target = contentAbs(type, u.searchParams.get("file"));
 						if (!target || !fs.existsSync(target.abs)) return sendJson(res, 404, { ok: false, error: "文件不存在" });
-						const { fm, body } = parseFrontmatter(fs.readFileSync(target.abs, "utf8"));
+						const raw = fs.readFileSync(target.abs, "utf8");
+						const { fm, body } = type === "project" ? parseProjectFm(raw) : parseFrontmatter(raw);
 						return sendJson(res, 200, {
 							ok: true,
 							type,
@@ -564,6 +887,15 @@ export function adminConsole() {
 						} else if (type === "dynamic") {
 							if (!String(b.content || "").trim()) return sendJson(res, 400, { ok: false, error: "动态内容不能为空" });
 							out = serializeDynamic(b);
+						} else if (type === "project") {
+							if (!String(b.title || "").trim()) return sendJson(res, 400, { ok: false, error: "标题不能为空" });
+							const { fm } = parseProjectFm(fs.readFileSync(target.abs, "utf8"));
+							out = serializeProject({
+								...fm,
+								...b,
+								published: b.published || fm.published,
+								links: b.links !== undefined ? b.links : fm.link,
+							});
 						} else {
 							return sendJson(res, 400, { ok: false, error: "未知类型" });
 						}
@@ -688,24 +1020,259 @@ export function adminConsole() {
 						if (!ALLOWED_UPLOAD_EXT.has(ext)) {
 							return sendJson(res, 400, { ok: false, error: `不支持的文件类型：.${ext}` });
 						}
-						const now = new Date();
-						const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-						const dir = path.join(UPLOAD_DIR, ym);
+						const album = String(b.album || "").trim();
+						let dir;
+						let urlPrefix;
+						let root;
+						if (album) {
+							if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(album)) {
+								return sendJson(res, 400, { ok: false, error: "非法相册 id" });
+							}
+							if (!IMAGE_EXT.has(ext)) return sendJson(res, 400, { ok: false, error: "相册目录只接受图片" });
+							root = GALLERY_DIR;
+							dir = path.join(GALLERY_DIR, album);
+							urlPrefix = `/gallery/${album}`;
+						} else {
+							const now = new Date();
+							const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+							root = UPLOAD_DIR;
+							dir = path.join(UPLOAD_DIR, ym);
+							urlPrefix = `/uploads/${ym}`;
+						}
 						fs.mkdirSync(dir, { recursive: true });
 
 						const baseRaw = name.replace(/\.[^.]+$/, "");
-						const base = baseRaw.replace(/[^a-zA-Z0-9_-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "") || "file";
+						const base = baseRaw.replace(/[^\w\u4e00-\u9fa5-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "") || "file";
 						const fileName = uniqueName(dir, base, `.${ext}`);
 						const abs = path.join(dir, fileName);
-						if (!abs.startsWith(UPLOAD_DIR)) return sendJson(res, 400, { ok: false, error: "非法文件名" });
+						if (!abs.startsWith(root)) return sendJson(res, 400, { ok: false, error: "非法文件名" });
 						fs.writeFileSync(abs, buf);
 
 						return sendJson(res, 200, {
 							ok: true,
-							url: `/uploads/${ym}/${fileName}`,
+							url: `${urlPrefix}/${fileName}`,
 							size: buf.length,
 							ext,
 						});
+					}
+
+					// ── 音乐：实时歌单 ──
+					if (p === "/__admin/api/music/playlist") {
+						try {
+							const data = await loadMusicPlaylist();
+							return sendJson(res, 200, { ok: true, ...data });
+						} catch (e) {
+							return sendJson(res, 200, { ok: false, error: String(e?.message || e) });
+						}
+					}
+
+					// ── 音乐：歌词（远端 URL / public 绝对路径 / 内联 LRC）──
+					if (p === "/__admin/api/music/lyric") {
+						const src = url.searchParams.get("src") || "";
+						if (!src.trim()) return sendJson(res, 400, { ok: false, error: "缺少歌词地址" });
+						if (src.trim().startsWith("[")) return sendJson(res, 200, { ok: true, text: src });
+						let text;
+						if (/^https?:\/\//i.test(src)) {
+							text = await fetchText(src);
+						} else {
+							const abs = path.join(PUBLIC_DIR, src.replace(/^\/+/, ""));
+							if (!abs.startsWith(PUBLIC_DIR) || !fs.existsSync(abs)) {
+								return sendJson(res, 404, { ok: false, error: "歌词文件不存在" });
+							}
+							text = fs.readFileSync(abs, "utf8");
+						}
+						return sendJson(res, 200, { ok: true, text });
+					}
+
+					// ── 相册列表 ──
+					if (p === "/__admin/api/gallery/list") {
+						return sendJson(res, 200, { ok: true, albums: readAlbums().map(albumWithCount) });
+					}
+
+					// ── 相册照片列表 ──
+					if (p === "/__admin/api/gallery/photos") {
+						const id = url.searchParams.get("id") || "";
+						const dir = albumDirOf(id);
+						const photos = [];
+						if (dir && fs.existsSync(dir)) {
+							for (const f of fs.readdirSync(dir)) {
+								if (IMAGE_EXT.has(extOf(f))) photos.push({ name: f, url: `/gallery/${id}/${f}` });
+							}
+						}
+						return sendJson(res, 200, { ok: true, photos });
+					}
+
+					// ── 相册保存（新建 / 修改）──
+					if (p === "/__admin/api/gallery/save" && req.method === "POST") {
+						const b = await readJson(req);
+						const a = b.album || {};
+						const id = String(a.id || "").trim();
+						if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(id)) {
+							return sendJson(res, 400, { ok: false, error: "相册 id 只能包含字母、数字、下划线和短横线" });
+						}
+						const originalId = String(b.originalId || "").trim();
+						const tags = Array.isArray(a.tags)
+							? a.tags
+							: String(a.tags || "")
+									.split(/[,，]/)
+									.map((s) => s.trim())
+									.filter(Boolean);
+						const rec = {
+							id,
+							name: String(a.name || id).trim() || id,
+							description: String(a.description || ""),
+							location: String(a.location || ""),
+							date: /^\d{4}-\d{2}-\d{2}$/.test(String(a.date || "")) ? a.date : nowParts(TZ).date,
+							tags,
+						};
+						if (String(a.password || "").trim()) {
+							rec.password = String(a.password).trim();
+							if (String(a.passwordHint || "").trim()) rec.passwordHint = String(a.passwordHint).trim();
+						}
+						saveAlbum(rec, originalId);
+
+						const dir = albumDirOf(id);
+						const oldDir = originalId && originalId !== id ? albumDirOf(originalId) : null;
+						if (oldDir && fs.existsSync(oldDir) && dir && !fs.existsSync(dir)) {
+							try {
+								fs.renameSync(oldDir, dir);
+							} catch {}
+						}
+						if (dir) fs.mkdirSync(dir, { recursive: true });
+						return sendJson(res, 200, { ok: true, albums: readAlbums().map(albumWithCount) });
+					}
+
+					// ── 相册删除 ──
+					if (p === "/__admin/api/gallery/delete" && req.method === "POST") {
+						const b = await readJson(req);
+						const id = String(b.id || "").trim();
+						removeAlbum(id);
+						if (b.deleteDir) {
+							const dir = albumDirOf(id);
+							if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+						}
+						return sendJson(res, 200, { ok: true, albums: readAlbums().map(albumWithCount) });
+					}
+
+					// ── 删除相册内单张照片 ──
+					if (p === "/__admin/api/gallery/photo/delete" && req.method === "POST") {
+						const b = await readJson(req);
+						const dir = albumDirOf(b.id);
+						const name = path.basename(String(b.name || ""));
+						if (!dir || !name || !IMAGE_EXT.has(extOf(name))) {
+							return sendJson(res, 400, { ok: false, error: "参数不合法" });
+						}
+						const abs = path.join(dir, name);
+						if (!abs.startsWith(dir) || !fs.existsSync(abs)) return sendJson(res, 404, { ok: false, error: "文件不存在" });
+						fs.unlinkSync(abs);
+						return sendJson(res, 200, { ok: true });
+					}
+
+					// ── 新建项目 ──
+					if (p === "/__admin/api/projects/new" && req.method === "POST") {
+						const b = await readJson(req);
+						const title = String(b.title || "").trim();
+						if (!title) return sendJson(res, 400, { ok: false, error: "标题不能为空" });
+						let base = String(b.slug || "").trim();
+						if (!base) base = await slugify(title);
+						if (!base) base = `project-${Date.now()}`;
+						base = base.replace(/\//g, "-").slice(0, 80);
+						fs.mkdirSync(PROJECTS_DIR, { recursive: true });
+						const fileName = uniqueName(PROJECTS_DIR, base, ".md");
+						const abs = path.join(PROJECTS_DIR, fileName);
+						if (!abs.startsWith(PROJECTS_DIR)) return sendJson(res, 400, { ok: false, error: "非法文件名" });
+						fs.writeFileSync(abs, serializeProject({ ...b, title }), "utf8");
+						const slug = fileName.replace(/\.md$/, "");
+						return sendJson(res, 200, {
+							ok: true,
+							file: `src/content/projects/${fileName}`,
+							slug,
+							preview: `/projects/${slug}/`,
+						});
+					}
+
+					// ── 标签 / 系列：聚合列表 ──
+					if (p === "/__admin/api/taxonomy") {
+						const kind = url.searchParams.get("kind") === "series" ? "series" : "tag";
+						return sendJson(res, 200, { ok: true, kind, list: collectTaxonomy(kind) });
+					}
+
+					// ── 标签 / 系列：重命名 ──
+					if (p === "/__admin/api/taxonomy/rename" && req.method === "POST") {
+						const b = await readJson(req);
+						const kind = b.kind === "series" ? "series" : "tag";
+						const from = String(b.from || "").trim();
+						const to = String(b.to || "").trim();
+						if (!from || !to) return sendJson(res, 400, { ok: false, error: "名称不能为空" });
+						let changed = 0;
+						for (const f of listPostsOnDisk()) {
+							const abs = path.join(POSTS_DIR, f);
+							const raw = fs.readFileSync(abs, "utf8");
+							const r = rewritePostTaxonomy(raw, kind, (cur) =>
+								kind === "tag" ? [...new Set(cur.map((t) => (t === from ? to : t)))] : cur === from ? to : cur,
+							);
+							if (r.changed) {
+								writeFileAtomic(abs, r.out);
+								changed += 1;
+							}
+						}
+						return sendJson(res, 200, { ok: true, changed });
+					}
+
+					// ── 标签 / 系列：删除 ──
+					if (p === "/__admin/api/taxonomy/delete" && req.method === "POST") {
+						const b = await readJson(req);
+						const kind = b.kind === "series" ? "series" : "tag";
+						const name = String(b.name || "").trim();
+						if (!name) return sendJson(res, 400, { ok: false, error: "名称不能为空" });
+						let changed = 0;
+						for (const f of listPostsOnDisk()) {
+							const abs = path.join(POSTS_DIR, f);
+							const raw = fs.readFileSync(abs, "utf8");
+							const r = rewritePostTaxonomy(raw, kind, (cur) =>
+								kind === "tag" ? cur.filter((t) => t !== name) : cur === name ? "" : cur,
+							);
+							if (r.changed) {
+								writeFileAtomic(abs, r.out);
+								changed += 1;
+							}
+						}
+						return sendJson(res, 200, { ok: true, changed });
+					}
+
+					// ── 标签 / 系列：新建（写入所选文章）──
+					if (p === "/__admin/api/taxonomy/apply" && req.method === "POST") {
+						const b = await readJson(req);
+						const kind = b.kind === "series" ? "series" : "tag";
+						const name = String(b.name || "").trim();
+						const files = Array.isArray(b.files) ? b.files : [];
+						if (!name) return sendJson(res, 400, { ok: false, error: "名称不能为空" });
+						if (!files.length) return sendJson(res, 400, { ok: false, error: "请至少选择一篇文章" });
+						let changed = 0;
+						for (const f of files) {
+							const base = path.basename(String(f));
+							const abs = path.join(POSTS_DIR, base);
+							if (!abs.startsWith(POSTS_DIR) || !fs.existsSync(abs)) continue;
+							const raw = fs.readFileSync(abs, "utf8");
+							const r = rewritePostTaxonomy(raw, kind, (cur) =>
+								kind === "tag" ? (cur.includes(name) ? cur : [...cur, name]) : name,
+							);
+							if (r.changed) {
+								writeFileAtomic(abs, r.out);
+								changed += 1;
+							}
+						}
+						return sendJson(res, 200, { ok: true, changed });
+					}
+
+					// ── 关于我：读取 / 保存 ──
+					if (p === "/__admin/api/about") {
+						if (req.method === "POST") {
+							const b = await readJson(req);
+							writeAbout(b.content || "");
+							return sendJson(res, 200, { ok: true });
+						}
+						return sendJson(res, 200, { ok: true, ...readAbout() });
 					}
 
 					return sendJson(res, 404, { ok: false, error: "未找到接口" });

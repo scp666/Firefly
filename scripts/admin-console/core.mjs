@@ -320,11 +320,60 @@ export function applyOps(filePath, exportName, ops, originalSource) {
 
 	const replacements = [];
 	for (const op of ops) {
-		if (op.op !== "set") throw new Error(`未知操作：${op.op}`);
-		const target = resolveByPath(root, op.path);
-		const tabs = indentTabsOf(source, target.getStart(sf));
-		const text = serialize(op.value, tabs);
-		replacements.push({ start: target.getStart(sf), end: target.getEnd(), text });
+		if (op.op === "set") {
+			const target = resolveByPath(root, op.path);
+			const tabs = indentTabsOf(source, target.getStart(sf));
+			const text = serialize(op.value, tabs);
+			replacements.push({ start: target.getStart(sf), end: target.getEnd(), text });
+			continue;
+		}
+		if (op.op === "append") {
+			const arr = resolveByPath(root, op.path);
+			if (!ts.isArrayLiteralExpression(arr)) throw new Error("append 的目标不是数组字面量");
+			const tabs = indentTabsOf(source, arr.getStart(sf));
+			const ind = "\t".repeat(tabs + 1);
+			const body = serialize(op.value, tabs + 1);
+			if (arr.elements.length === 0) {
+				const pos = arr.getStart(sf) + 1;
+				replacements.push({ start: pos, end: pos, text: "\n" + ind + body + ",\n" + "\t".repeat(tabs) });
+				continue;
+			}
+			const last = arr.elements[arr.elements.length - 1];
+			let pos = last.getEnd();
+			let k = pos;
+			while (k < source.length && /[ \t\r\n]/.test(source[k])) k++;
+			let text;
+			if (source[k] === ",") {
+				pos = k + 1;
+				text = "\n" + ind + body + ",";
+			} else {
+				text = ",\n" + ind + body;
+			}
+			replacements.push({ start: pos, end: pos, text });
+			continue;
+		}
+		if (op.op === "remove") {
+			const el = resolveByPath(root, op.path);
+			let start = el.getStart(sf);
+			let end = el.getEnd();
+			let k = end;
+			while (k < source.length && /[ \t\r\n]/.test(source[k])) k++;
+			if (source[k] === ",") {
+				end = k + 1;
+			} else {
+				let b = start - 1;
+				while (b >= 0 && /[ \t\r\n]/.test(source[b])) b--;
+				if (source[b] === ",") start = b;
+			}
+			const lineStart = source.lastIndexOf("\n", start) + 1;
+			if (!source.slice(lineStart, start).trim()) {
+				start = lineStart;
+				if (source[start - 1] === "\n") start -= 1;
+			}
+			replacements.push({ start, end, text: "" });
+			continue;
+		}
+		throw new Error(`未知操作：${op.op}`);
 	}
 
 	// 从后往前替换，避免偏移
@@ -350,4 +399,28 @@ export function applyOps(filePath, exportName, ops, originalSource) {
 
 export function readRaw(filePath) {
 	return fs.readFileSync(filePath, "utf8");
+}
+
+/** 把值树还原成纯 JS 数据（只认字面量，计算值返回 undefined） */
+function valueFromNode(node) {
+	if (!node) return undefined;
+	if (node.kind === "string" || node.kind === "number" || node.kind === "boolean") return node.value;
+	if (node.kind === "null") return null;
+	if (node.kind === "array") return (node.children || []).map((c) => valueFromNode(c));
+	if (node.kind === "object") {
+		const out = {};
+		for (const c of node.children || []) {
+			if (c.key === "?") continue;
+			out[c.key] = valueFromNode(c);
+		}
+		return out;
+	}
+	return undefined;
+}
+
+/** 读取并返回某个导出的纯数据（用于音乐歌单、相册等运行时读取） */
+export function readModuleValue(filePath, exportName) {
+	const r = readModuleTree(filePath, exportName);
+	if (!r.ok) throw new Error(r.reason || `无法解析导出 ${exportName}`);
+	return valueFromNode(r.root);
 }
