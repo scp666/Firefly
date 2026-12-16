@@ -9,7 +9,7 @@ draft: false
 lang: ""
 ---
 
-class类：
+## class类
 
 （1）JVM为每个加载的class及interface创建了对应的Class实例来保存class及interface的所有信息
 
@@ -17,7 +17,7 @@ class类：
 
 （3）通过Class实例获取class信息的方法称为反射（Reflection）
 
-访问字段：
+## 访问字段：
 
 （1）Field.setAccessible(true)的意思是，别管这个字段是不是public，一律允许访问
 
@@ -27,7 +27,7 @@ class类：
 
 （4）通过Field实例可以获取字段信息：getName()，getType()，getModifiers()
 
-调用方法：
+## 调用方法：
 
 （1）对Method实例调用invoke就相当于调用该方法，invoke的第一个参数是对象实例，即在哪个实例上调用该方法，后面的可变参数要与方法参数一致，否则将报错
 
@@ -43,7 +43,7 @@ class类：
 
 （7）通过Method实例可以调用某个对象的方法：Object invoke(Object instance, Object... parameters)
 
-调用构造方法：
+## 调用构造方法：
 
 （1）Constructor对象封装了构造方法的所有信息
 
@@ -53,7 +53,7 @@ class类：
 
 （4）调用非public的Constructor时，必须首先通过setAccessible(true)设置允许访问
 
-获取继承关系：
+## 获取继承关系：
 
 （1）使用class.getSuperclass()获取父类class，Class[] getInterfaces()：获取当前类实现的所有接口
 
@@ -61,7 +61,7 @@ class类：
 
 （3）通过Class对象的isAssignableFrom()方法可以判断一个向上转型是否可以实现
 
-动态代理：
+## 动态代理：
 
 （1）Java标准库提供了动态代理功能，允许在运行期动态创建一个接口的实例；动态代理是通过Proxy创建代理对象，然后将接口方法“代理”给InvocationHandler完成的
 
