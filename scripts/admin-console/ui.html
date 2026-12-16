@@ -331,6 +331,24 @@
 	.dz-item .ops { display: flex; gap: 4px; margin-top: 4px; }
 	.dz-item .ops button { flex: 1; font-size: 11px; padding: 3px 0; border-radius: 6px; border: 1px solid var(--border); background: var(--card); color: var(--text); cursor: pointer; }
 	.dz-item .ops button:hover { border-color: var(--primary); color: var(--primary); }
+
+	/* 目录（TOC）编辑面板 */
+	.toc-panel { margin-top: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); padding: 10px 12px; }
+	.toc-head { display: flex; align-items: center; gap: 8px; }
+	.toc-title { font-size: 13px; font-weight: 600; }
+	.toc-count { font-size: 12px; color: var(--muted); }
+	.toc-ops { margin-left: auto; display: flex; gap: 6px; }
+	.toc-ops .mini { font-size: 11.5px; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--card); color: var(--text); cursor: pointer; }
+	.toc-ops .mini:hover { border-color: var(--primary); color: var(--primary); }
+	.toc-list { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+	.toc-row { display: flex; align-items: center; gap: 6px; }
+	.toc-lv { width: 58px; font-size: 11.5px; padding: 3px 4px; border-radius: 6px; border: 1px solid var(--border); background: var(--card); color: var(--text); }
+	.toc-txt { flex: 1; font-size: 12.5px; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--card); color: var(--text); }
+	.toc-txt:focus { border-color: var(--primary); outline: none; box-shadow: 0 0 0 3px var(--ring); }
+	.toc-op { font-size: 11.5px; padding: 3px 7px; border-radius: 6px; border: 1px solid var(--border); background: var(--card); color: var(--muted); cursor: pointer; }
+	.toc-op:hover { border-color: var(--primary); color: var(--primary); }
+	.toc-empty { font-size: 12px; color: var(--muted); padding: 6px 2px; }
+	.toc-note { font-size: 11px; color: var(--muted); margin-top: 8px; }
 </style>
 </head>
 <body>
@@ -1091,6 +1109,116 @@
 		return dz;
 	}
 
+	/* ── 目录（TOC）编辑：站点侧栏目录由正文标题自动生成，这里直接管理这些标题 ── */
+	function parseHeadings(md) {
+		const out = [];
+		String(md || "").split("\n").forEach((line, i) => {
+			const m = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line);
+			if (m) out.push({ line: i, level: m[1].length, text: m[2].trim() });
+		});
+		return out;
+	}
+
+	function makeTocPanel(ta) {
+		const panel = el("div", "toc-panel");
+		const head = el("div", "toc-head");
+		head.appendChild(el("span", "toc-title", "目录"));
+		const count = el("span", "toc-count", "");
+		head.appendChild(count);
+		const ops = el("div", "toc-ops");
+		const bH2 = el("button", "mini", "＋ 二级标题");
+		const bH3 = el("button", "mini", "＋ 三级标题");
+		bH2.type = bH3.type = "button";
+		ops.append(bH2, bH3);
+		head.appendChild(ops);
+		const list = el("div", "toc-list");
+		const note = el("div", "toc-note", "目录由正文标题（H1–H3）自动生成，与站点侧栏保持一致");
+		panel.append(head, list, note);
+
+		const setLine = (lineNo, text) => {
+			const lines = ta.value.split("\n");
+			if (lineNo < 0 || lineNo >= lines.length) return;
+			lines[lineNo] = text;
+			ta.value = lines.join("\n");
+		};
+
+		const jumpTo = (lineNo) => {
+			const lines = ta.value.split("\n");
+			let pos = 0;
+			for (let i = 0; i < lineNo; i++) pos += lines[i].length + 1;
+			ta.focus();
+			ta.setSelectionRange(pos, pos + lines[lineNo].length);
+			const lh = parseFloat(getComputedStyle(ta).lineHeight) || 20;
+			ta.scrollTop = Math.max(0, (lineNo - 3) * lh);
+		};
+
+		const insertHeading = (level) => {
+			const pos = ta.selectionStart ?? ta.value.length;
+			const before = ta.value.slice(0, pos);
+			const lead = before === "" || before.endsWith("\n\n") ? "" : before.endsWith("\n") ? "\n" : "\n\n";
+			const txt = lead + "#".repeat(level) + " 新标题";
+			insertAtCursor(ta, txt);
+			const s = pos + txt.length - 3;
+			ta.setSelectionRange(s, s + 3);
+			render();
+		};
+		bH2.addEventListener("click", () => insertHeading(2));
+		bH3.addEventListener("click", () => insertHeading(3));
+
+		const render = () => {
+			const hs = parseHeadings(ta.value);
+			list.innerHTML = "";
+			count.textContent = hs.length ? hs.length + " 项" : "";
+			if (!hs.length) {
+				list.appendChild(el("div", "toc-empty", "正文还没有标题；添加标题后站点侧栏会自动生成目录"));
+				return;
+			}
+			hs.forEach((h) => {
+				const rowEl = el("div", "toc-row");
+				rowEl.style.paddingLeft = Math.min(h.level - 1, 3) * 14 + "px";
+				const lv = document.createElement("select");
+				lv.className = "toc-lv";
+				for (let i = 1; i <= 4; i++) {
+					const o = document.createElement("option");
+					o.value = String(i);
+					o.textContent = "H" + i;
+					if (i === h.level) o.selected = true;
+					lv.appendChild(o);
+				}
+				lv.addEventListener("change", () => {
+					setLine(h.line, "#".repeat(Number(lv.value)) + " " + h.text);
+					render();
+				});
+				const txt = document.createElement("input");
+				txt.className = "toc-txt";
+				txt.value = h.text;
+				txt.addEventListener("change", () => {
+					const v = txt.value.trim();
+					if (!v) { txt.value = h.text; return; }
+					setLine(h.line, "#".repeat(h.level) + " " + v);
+					render();
+				});
+				txt.addEventListener("keydown", (e) => { if (e.key === "Enter") txt.blur(); });
+				const bJump = el("button", "toc-op", "定位");
+				const bDel = el("button", "toc-op", "删除");
+				bJump.type = bDel.type = "button";
+				bJump.addEventListener("click", () => jumpTo(h.line));
+				bDel.addEventListener("click", () => {
+					const lines = ta.value.split("\n");
+					lines.splice(h.line, 1);
+					ta.value = lines.join("\n");
+					render();
+				});
+				rowEl.append(lv, txt, bJump, bDel);
+				list.appendChild(rowEl);
+			});
+		};
+
+		ta.addEventListener("input", render);
+		render();
+		return panel;
+	}
+
 	function openCreate(mode, existing) {
 		create.mode = mode;
 		create.editing = existing || null;
@@ -1137,6 +1265,7 @@
 			body.appendChild(grid2(row("发布日期", date), draft.el));
 			body.appendChild(makeImageDropzone(content));
 			body.appendChild(row("正文", content));
+			body.appendChild(makeTocPanel(content));
 			build = () => existing ? ({
 				endpoint: "/__admin/api/content/update",
 				payload: {
@@ -1177,6 +1306,7 @@
 			const pinned = checkRow("置顶（pinned）", !!meta.pinned);
 			body.appendChild(makeImageDropzone(content));
 			body.appendChild(row("内容", content));
+			body.appendChild(makeTocPanel(content));
 			body.appendChild(grid2(row("位置", location), pinned.el));
 			build = () => existing ? ({
 				endpoint: "/__admin/api/content/update",
