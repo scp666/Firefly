@@ -75,9 +75,17 @@ ADD CONSTRAINT uni_name UNIQUE (name);
 
 ### 基本查询
 
-（1）
+（1）要查询数据库表的数据，我们使用如下的SQL语句：
+
+SELECT * FROM <表名>
+
+使用SELECT * FROM students时，SELECT是关键字，表示将要执行一个查询，*表示“所有列”，FROM表示将要从哪个表查询，本例中是students表
+
+（2）SELECT语句其实并不要求一定要有FROM子句，不带FROM子句的SELECT语句有一个有用的用途，就是用来判断当前到数据库的连接是否有效。许多检测工具会执行一条SELECT 1;来测试数据库连接
 
 ### 条件查询
+
+
 
 ### 投影查询
 
