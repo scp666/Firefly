@@ -185,11 +185,43 @@ SELECT 列名, COUNT(*) 别名 FROM 表名 GROUP BY 列名；
 
 ### 多表查询
 
-（1）
+（1）SELECT查询不但可以从一张表查询数据，还可以从多张表同时查询数据。查询多张表的语法是：SELECT * FROM <表1> , <表2>
 
-（2）
+这种一次查询两个表的数据，查询的结果也是一个二维表，它是students表和classes表的“乘积”，即students表的每一行与classes表的每一行都两两拼在一起返回。结果集的列数是students表和classes表的列数之和，行数是students表和classes表的行数之积
+
+多表查询时，要使用表名.列名这样的方式来引用列和设置别名，这样就避免了结果集的列名重复问题。但是，用表名.列名这种方式列举两个表的所有列实在是很麻烦，所以SQL还允许给表设置一个别名，让我们在投影查询中引用起来稍微简洁一点
+
+FROM子句给表设置别名的语法是FROM <表名1> <别名1>, <表名2> <别名2>
+
+（2）多表查询也是可以添加WHERE条件的
 
 ### 连接查询
+
+（1）连接查询是另一种类型的多表查询。连接查询对多个表进行JOIN运算，简单地说，就是先确定一个主表作为结果集，然后，把其他表的行有选择性地“连接”在主表结果集上
+
+（2）内连接——INNER JOIN查询的写法是：
+
+先确定主表，仍然使用FROM <表1>的语法；
+
+再确定需要连接的表，使用INNER JOIN <表2>的语法；
+
+然后确定连接条件，使用ON <条件...>，这里的条件是s.class_id = c.id，表示students表的class_id列与classes表的id列相同的行需要连接；
+
+可选：加上WHERE子句、ORDER BY等子句
+
+使用别名不是必须的，但可以更好地简化查询语句
+
+（3）INNER JOIN只返回同时存在于两张表的行数据
+![](/uploads/2026-12/image-4.png)
+
+RIGHT OUTER JOIN返回右表都存在的行。如果某一行仅在右表存在，那么结果集就会以NULL填充剩下的字段
+![](/uploads/2026-12/image-5.png)
+
+LEFT OUTER JOIN则返回左表都存在的行。如果我们给students表增加一行，并添加class_id=5，由于classes表并不存在id=5的行，所以，LEFT OUTER JOIN的结果会增加一行，对应的class_name是NULL
+![](/uploads/2026-12/image-6.png)
+
+FULL OUTER JOIN，它会把两张表的所有记录全部选择出来，并且，自动把对方不存在的列填充为NULL
+![](/uploads/2026-12/image-7.png)
 
 ## 修改数据
 
@@ -199,6 +231,6 @@ SELECT 列名, COUNT(*) 别名 FROM 表名 GROUP BY 列名；
 
 ### 删除数据
 
-## 使用sql语句
+## 实用sql语句
 
 ## 事务
