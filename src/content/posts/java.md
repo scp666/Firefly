@@ -2,7 +2,7 @@
 title: "JAVA的反射"
 published: 2026-12-16
 description: ""
-image: ""
+image: "/uploads/2026-12/微信图片_20230329234511.jpg"
 tags: ["笔记"]
 category: "编程技术"
 draft: false
