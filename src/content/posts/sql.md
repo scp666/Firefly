@@ -108,17 +108,86 @@ SELECT * FROM students WHERE (score < 80 OR score > 90) AND gender = 'M';
 如果不加括号，条件运算按照NOT、AND、OR的优先级进行，即NOT优先级最高，其次是AND，最后是OR。加上括号可以改变优先级
 
 （4）
-![image.png](/uploads/2026-12/image.png)
+![常用的条件表达式](/uploads/2026-12/image.png)
 
 ### 投影查询
 
+（1）如果我们只希望返回某些列的数据，而不是所有列的数据，我们可以用SELECT 列1, 列2, 列3 FROM ...，让结果集仅包含指定列。这种操作称为投影查询，这样返回的结果集就只包含了我们指定的列，并且，结果集的列的顺序和原表可以不一样
+
+（2）使用SELECT 列1, 列2, 列3 FROM ...时，还可以给每一列起个别名，这样，结果集的列名就可以与原表的列名不同。它的语法是SELECT 列1 别名1, 列2 别名2, 列3 别名3 FROM ...
+
+（3）投影查询同样可以接WHERE条件，实现复杂的查询
+
 ### 排序
+
+（1）正向排序ORDER BY子句：
+
+SELECT 列名 FROM 表名 ORDER BY 列名；
+
+     倒序向排序DESC BY子句：
+
+SELECT 列名 FROM 表名 ORDER BY 列名 DESC
+
+（2）可以对多列进行升序、倒序排序
+
+（3）默认的排序规则是ASC：“升序”，即从小到大。ASC可以省略，即ORDER BY score ASC和ORDER BY score效果一样。
+
+如果有WHERE子句，那么ORDER BY子句要放到WHERE子句后面，例如：
+
+SELECT id, name, gender, score
+
+FROM students
+
+WHERE class_id = 1
+
+ORDER BY score DESC;
 
 ### 分页查询
 
+（1）使用SELECT查询时，如果结果集数据量很大，比如几万行数据，放在一个页面显示的话数据量太大，不如分页显示，每次显示100条，分页实际上就是从结果集中“截取”出第M~N条记录。这个查询可以通过LIMIT <N-M> OFFSET <M>子句实现
+
+（2）分页查询的关键在于，首先要确定每页需要显示的结果数量pageSize（这里是3），然后根据当前页的索引pageIndex（从1开始），确定LIMIT和OFFSET应该设定的值：
+
+LIMIT总是设定为pageSize；
+
+OFFSET计算公式为pageSize * (pageIndex - 1)
+
+这样就能正确查询出第N页的记录集
+
+（3）OFFSET超过了查询的最大数量并不会报错，而是得到一个空的结果集
+
+（4）OFFSET是可选的，如果只写LIMIT 15，那么相当于LIMIT 15 OFFSET 0
+
+在MySQL中，LIMIT 15 OFFSET 30还可以简写成LIMIT 30, 15
+
+使用LIMIT <M> OFFSET <N>分页时，随着N越来越大，查询效率也会越来越低
+
 ### 聚合查询
 
+（1）对于统计总数、平均数这类计算，SQL提供了专门的聚合函数，使用聚合函数进行查询，就是聚合查询，它可以快速获得结果。
+
+仍然以查询students表一共有多少条记录为例，我们可以使用SQL内置的COUNT()函数查询:
+
+SELECT COUNT(*) 别名 FROM students;
+
+COUNT(*)表示查询所有列的行数，要注意聚合的计算结果虽然是一个数字，但查询的结果仍然是一个二维表，只是这个二维表只有一行一列，并且列名是COUNT(*)
+
+（2）通常，使用聚合查询时，我们应该给列名设置一个别名，便于处理结果
+
+（3）聚合查询同样可以使用WHERE条件
+
+（4）除了COUNT()函数外，SQL还提供了如下聚合函数：
+![聚合函数](/uploads/2026-12/image-3.png)
+
+（5）对于聚合查询，SQL还提供了“分组聚合”的功能
+
+SELECT 列名, COUNT(*) 别名 FROM 表名 GROUP BY 列名；
+
 ### 多表查询
+
+（1）
+
+（2）
 
 ### 连接查询
 
