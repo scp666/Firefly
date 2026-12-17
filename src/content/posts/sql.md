@@ -47,9 +47,35 @@ DROP FOREIGN KEY fk_class_id;
 
 ## 索引
 
+（1）索引是关系数据库中对某一列或多个列的值进行预排序的数据结构。通过使用索引，可以让数据库系统不必扫描整个表，而是直接定位到符合条件的记录，这样就大大加快了查询速度
+
+LTER TABLE students
+
+ADD INDEX idx_score (score);
+
+使用ADD INDEX idx_score (score)就创建了一个名称为idx_score，使用列score的索引。索引名称是任意的，索引如果有多列，可以在括号里依次写上
+
+（2）在设计关系数据表的时候，看上去唯一的列因为他们具有业务含义，不宜作为主键，但是，这些列根据业务要求，又具有唯一性约束，这个时候，就可以给该列添加一个唯一索引
+
+ALTER TABLE students
+
+ADD UNIQUE INDEX uni_name (name);
+
+通过UNIQUE关键字我们就添加了一个唯一索引
+
+也可以只对某一列添加一个唯一约束而不创建唯一索引：
+
+ALTER TABLE students
+
+ADD CONSTRAINT uni_name UNIQUE (name);
+
+这种情况下，name列没有索引，但仍然具有唯一性保证
+
 ## 数据查询
 
 ### 基本查询
+
+（1）
 
 ### 条件查询
 
