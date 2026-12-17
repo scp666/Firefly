@@ -1086,8 +1086,8 @@
 				if (!f.type.startsWith("image/")) { toast("仅支持图片文件", "err"); continue; }
 				hint.textContent = "上传中… " + f.name;
 				try {
-					const r = await uploadFile(f);
-					const item = { url: r.url, name: f.name };
+					const url = await uploadFile(f);
+					const item = { url, name: f.name };
 					renderItem(item);
 					insert(item);
 				} catch (e) {

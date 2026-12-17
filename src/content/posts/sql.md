@@ -108,7 +108,7 @@ SELECT * FROM students WHERE (score < 80 OR score > 90) AND gender = 'M';
 如果不加括号，条件运算按照NOT、AND、OR的优先级进行，即NOT优先级最高，其次是AND，最后是OR。加上括号可以改变优先级
 
 （4）
-![image.png](undefined)
+![image.png](/uploads/2026-12/image.png)
 
 ### 投影查询
 
