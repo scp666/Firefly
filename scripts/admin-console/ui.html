@@ -994,7 +994,7 @@
 	});
 	document.addEventListener("keydown", (e) => {
 		if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); save(); }
-		if (e.key === "Escape") { $("modalMask").classList.remove("show"); $("createMask").classList.remove("show"); $("gitMask").classList.remove("show"); $("itemMask").classList.remove("show"); $("manageMask").classList.remove("show"); }
+		if (e.key === "Escape") { $("modalMask").classList.remove("show"); $("gitMask").classList.remove("show"); $("itemMask").classList.remove("show"); $("manageMask").classList.remove("show"); }
 	});
 
 	const savedTheme = localStorage.getItem("admin-theme");
@@ -1613,7 +1613,6 @@
 	$("newPostBtn").addEventListener("click", () => openCreate("post"));
 	$("newDynamicBtn").addEventListener("click", () => openCreate("dynamic"));
 	$("createClose").addEventListener("click", () => $("createMask").classList.remove("show"));
-	$("createMask").addEventListener("click", (e) => { if (e.target === $("createMask")) $("createMask").classList.remove("show"); });
 	$("logoutBtn").addEventListener("click", async () => {
 		try { await fetch("/__admin/api/logout", { method: "POST" }); } catch { /* ignore */ }
 		location.href = "/__admin";
