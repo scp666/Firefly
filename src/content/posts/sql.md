@@ -7,7 +7,6 @@ tags: ["笔记"]
 category: "数据库技术"
 draft: false
 lang: ""
-series: "SQL"
 ---
 
 ## 主键
@@ -228,10 +227,159 @@ FULL OUTER JOIN，它会把两张表的所有记录全部选择出来，并且�
 
 ### 插入数据
 
+当我们需要向数据库表中插入一条新记录时，就必须使用INSERT语句,INSERT语句的基本语法是：
+
+INSERT INTO <表名> (字段1, 字段2, ...) VALUES (值1, 值2, ...);
+
+如果一个字段有默认值，那么在INSERT语句中也可以不出现
+
+INSERT字段顺序不必和数据库表的字段顺序一致，但值的顺序必须和INSERT字段顺序一致
+
 ### 更新数据
+
+如果要更新数据库表中的记录，我们就必须使用UPDATE语句，UPDATE语句的基本语法是：
+
+UPDATE <表名> SET 字段1=值1, 字段2=值2, ... WHERE ...;
+
+UPDATE语句的WHERE条件和SELECT语句的WHERE条件其实是一样的，因此完全可以一次更新多条记录
+
+在UPDATE语句中，更新字段时可以使用表达式。例如，把所有80分以下的同学的成绩加10分：
+
+UPDATE students SET score=score+10 WHERE score<80;
+
+如果WHERE条件没有匹配到任何记录，UPDATE语句不会报错，也不会有任何记录被更新
+
+最后，要特别小心的是，UPDATE语句可以没有WHERE条件，这时，整个表的所有记录都会被更新。所以，在执行UPDATE语句时要非常小心，最好先用SELECT语句来测试WHERE条件是否筛选出了期望的记录集，然后再用UPDATE更新
 
 ### 删除数据
 
-## 实用sql语句
+如果要删除数据库表中的记录，我们可以使用DELETE语句，DELETE语句的基本语法是：
+
+DELETE FROM <表名> WHERE ...;
+
+DELETE语句的WHERE条件也是用来筛选需要删除的行，因此和UPDATE类似，DELETE语句也可以一次删除多条记录
+
+如果WHERE条件没有匹配到任何记录，DELETE语句不会报错，也不会有任何记录被删除
+
+最后，要特别小心的是，和UPDATE类似，不带WHERE条件的DELETE语句会删除整个表的数据
+
+## MYSQL注意事项
+
+（1）information_schema、mysql、performance_schema和sys是系统库，不要去改动它们，其他的是用户创建的数据库
+
+（2）在MySQL命令行客户端输入SQL后，记得加一个;表示SQL语句结束，再回车就可以执行该SQL语句。虽然有些SQL命令不需要;也能执行，但类似SELECT等语句不加;会让MySQL客户端换行后继续等待输入。如果在图形界面或程序开发中集成SQL则不需要加;
+
+（3）要列出所有数据库，使用命令：SHOW DATABASES;
+
+创建一个新数据库，使用命令：
+
+mysql> CREATE DATABASE test;
+
+要删除一个数据库，使用命令：
+
+mysql> DROP DATABASE test;
+
+（4）对一个数据库进行操作时，要首先将其切换为当前数据库：
+
+mysql> USE test;
+
+（5）列出当前数据库的所有表，使用命令：SHOW TABLES;
+
+要查看一个表的结构，使用命令：DESC students;
+
+创建表的SQL语句： CREATE TABLE students;
+
+删除表使用DROP TABLE语句： DROP TABLE students;
+
+新增一列birth，使用： ALTER TABLE students ADD COLUMN birth VARCHAR(10) NOT NULL;
+
+要修改birth列，例如把列名改为birthday，类型改为VARCHAR(20)： ALTER TABLE students CHANGE COLUMN birth birthday VARCHAR(20) NOT NULL;
+
+要删除列，使用： ALTER TABLE students DROP COLUMN birthday;
+
+## 实用sql语句：
+
+### 插入或替换
+如果我们希望插入一条新记录（INSERT），但如果记录已经存在，就先删除原记录，再插入新记录。此时，可以使用REPLACE语句，这样就不必先查询，再决定是否先删除再插入：
+
+REPLACE INTO students (id, class_id, name, gender, score) VALUES (1, 1, '小明', 'F', 99);
+
+若id=1的记录不存在，REPLACE语句将插入新记录，否则，当前id=1的记录将被删除，然后再插入新记录
+
+### 插入或更新
+
+如果我们希望插入一条新记录（INSERT），但如果记录已经存在，就更新该记录，此时，可以使用INSERT INTO ... ON DUPLICATE KEY UPDATE ...语句：
+
+INSERT INTO students (id, class_id, name, gender, score) VALUES (1, 1, '小明', 'F', 99) ON DUPLICATE KEY UPDATE name='小明', gender='F', score=99;
+
+若id=1的记录不存在，INSERT语句将插入新记录，否则，当前id=1的记录将被更新，更新的字段由UPDATE指定
+
+### 插入或忽略
+
+如果我们希望插入一条新记录（INSERT），但如果记录已经存在，就啥事也不干直接忽略，此时，可以使用INSERT IGNORE INTO ...语句：
+
+INSERT IGNORE INTO students (id, class_id, name, gender, score) VALUES (1, 1, '小明', 'F', 99);
+
+若id=1的记录不存在，INSERT语句将插入新记录，否则，不执行任何操作。
+
+### 快照
+
+如果想要对一个表进行快照，即复制一份当前表的数据到一个新表，可以结合CREATE TABLE和SELECT：
+
+-- 对class_id=1的记录进行快照，并存储为新表students_of_class1:
+
+CREATE TABLE students_of_class1 SELECT * FROM students WHERE class_id=1;
+
+新创建的表结构和SELECT使用的表结构完全一致
+
+### 写入查询结果集
+
+如果查询结果集需要写入到表中，可以结合INSERT和SELECT，将SELECT语句的结果集直接插入到指定表中。
+
+### 强制使用指定索引
+
+在查询的时候，数据库系统会自动分析查询语句，并选择一个最合适的索引。但是很多时候，数据库系统的查询优化器并不一定总是能使用最优索引。如果我们知道如何选择索引，可以使用FORCE INDEX强制查询使用指定的索引。例如：
+
+SELECT * FROM students FORCE INDEX (idx_class_id) WHERE class_id = 1 ORDER BY id DESC;
+
+指定索引的前提是索引idx_class_id必须存在。
 
 ## 事务
+
+把多条语句作为一个整体进行操作的功能，被称为数据库事务。数据库事务可以确保该事务范围内的所有操作都可以全部成功或者全部失败。如果事务失败，那么效果就和没有执行这些SQL一样，不会对数据库数据有任何改动
+
+要手动把多条SQL语句作为一个事务执行，使用BEGIN开启一个事务，使用COMMIT提交一个事务，这种事务被称为显式事务，COMMIT是指提交事务，即试图把事务内的所有SQL所做的修改永久保存。如果COMMIT语句执行失败了，整个事务也会失败。有些时候，我们希望主动让事务失败，这时，可以用ROLLBACK回滚事务，整个事务会失败
+
+对于两个并发执行的事务，如果涉及到操作同一条记录的时候，可能会发生问题。因为并发操作会带来数据的不一致性，包括脏读、不可重复读、幻读等。数据库系统提供了隔离级别来让我们有针对性地选择事务的隔离级别，避免数据不一致的问题。
+
+SQL标准定义了4种隔离级别，分别对应可能出现的数据不一致的情况：
+![隔离级别](/uploads/2026-12/image-8.png)
+
+### Read Uncommitted
+
+Read Uncommitted是隔离级别最低的一种事务级别。在这种隔离级别下，一个事务会读到另一个事务更新后但未提交的数据，如果另一个事务回滚，那么当前事务读到的数据就是脏数据，这就是脏读（Dirty Read）
+![](/uploads/2026-12/image-9.png)
+
+### Read Committed
+
+在Read Committed隔离级别下，一个事务不会读到另一个事务还没有提交的数据，但可能会遇到不可重复读（Non Repeatable Read）的问题。
+
+不可重复读是指，在一个事务内，多次读同一数据，在这个事务还没有结束时，如果另一个事务恰好修改了这个数据，那么，在第一个事务中，两次读取的数据就可能不一致
+![](/uploads/2026-12/image-10.png)
+
+### Repeatable Read
+
+在Repeatable Read隔离级别下，一个事务可能会遇到幻读（Phantom Read）的问题。
+
+幻读是指，在一个事务中，第一次查询某条记录，发现没有，但是，当试图更新这条不存在的记录时，竟然能成功，并且，再次读取同一条记录，它就神奇地出现了
+![](/uploads/2026-12/image-11.png)
+
+### Serializable
+
+Serializable是最严格的隔离级别。在Serializable隔离级别下，所有事务按照次序依次执行，因此，脏读、不可重复读、幻读都不会出现。
+
+虽然Serializable隔离级别下的事务具有最高的安全性，但是，由于事务是串行执行，所以效率会大大下降，应用程序的性能会急剧降低。如果没有特别重要的情景，一般都不会使用Serializable隔离级别。
+
+默认隔离级别:
+
+如果没有指定隔离级别，数据库就会使用默认的隔离级别。在MySQL中，如果使用InnoDB，默认的隔离级别是Repeatable Read。
