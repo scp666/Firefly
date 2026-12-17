@@ -7,6 +7,7 @@ tags: ["笔记"]
 category: "数据库技术"
 draft: false
 lang: ""
+series: "SQL"
 ---
 
 ## 主键
