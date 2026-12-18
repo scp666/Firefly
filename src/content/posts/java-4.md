@@ -125,26 +125,114 @@ List<Integer> list = List.of(array);
 
 ## 编写hashCode方法
 
-(1)
+(1)通过key计算索引的方式就是调用key对象的hashCode()方法，它返回一个int整数。HashMap正是通过这个方法直接定位key对应的value的索引，继而直接返回value
 
-(2)
+因此，正确使用Map必须保证：
 
-(3)
+作为key的对象必须正确覆写equals()方法，相等的两个key实例调用equals()必须返回true；
+
+作为key的对象还必须正确覆写hashCode()方法，且hashCode()方法要严格遵循以下规范：
+
+如果两个对象相等，则两个对象的hashCode()必须相等；
+
+如果两个对象不相等，则两个对象的hashCode()尽量不要相等
+
+(2)在正确实现equals()的基础上，我们还需要正确实现hashCode()，即上述3个字段分别相同的实例，hashCode()返回的int必须相同
+
+(3)编写equals()和hashCode()遵循的原则是：
+
+equals()用到的用于比较的每一个字段，都必须在hashCode()中用于计算；equals()中没有使用到的字段，绝不可放在hashCode()中计算。
+
+另外注意，对于放入HashMap的value对象，没有任何要求
+
+(4)不同的key具有相同的hashCode()的情况称之为哈希冲突。在冲突的时候，一种最简单的解决办法是用List存储hashCode()相同的key-value。显然，如果冲突的概率越大，这个List就越长，Map的get()方法效率就越低(如果两个对象不相等，则两个对象的hashCode()尽量不要相等)hashCode()方法编写得越好，HashMap工作的效率就越高
 
 ## 使用EnumMap
 
-(1)
+(1)key的对象是enum类型，那么，还可以使用Java集合库提供的一种EnumMap，它在内部以一个非常紧凑的数组存储value，并且根据enum类型的key直接定位到内部数组的索引，并不需要计算hashCode()，不但效率最高，而且没有额外的空间浪费
 
-(2)
-
-(3)
+(2)使用EnumMap的时候，根据面向抽象编程的原则，应持有Map接口
 
 ## 使用TreeMap
 
+(1)有一种Map，它在内部会对Key进行排序，这种Map就是SortedMap。注意到SortedMap是接口，它的实现类是TreeMap,SortedMap保证遍历时以Key的顺序来进行排序(String默认按字母排序)
+
+(2)使用TreeMap时，放入的Key必须实现Comparable接口。String、Integer这些类已经实现了Comparable接口，因此可以直接作为Key使用。作为Value的对象则没有任何要求。
+
+如果作为Key的class没有实现Comparable接口，那么，必须在创建TreeMap时同时指定一个自定义排序算法
+
+(3)使用TreeMap时，对Key的比较需要正确实现相等、大于和小于逻辑！
+
+## 使用Properties
+
+(1)Java集合库提供了一个Properties来表示一组“配置”。由于历史遗留原因，Properties内部本质上是一个Hashtable，但我们只需要用到Properties自身关于读写配置的接口
+
+(2)用Properties读取配置文件非常简单。Java默认配置文件以.properties为扩展名，每行以key=value表示，以#课开头的是注释。以下是一个典型的配置文件：
+
+# setting.properties
+
+last_open_file=/data/hello.txt
+
+auto_save_interval=60
+
+(3)用Properties读取配置文件，一共有三步：
+
+1.创建Properties实例；
+
+2.调用load()读取文件；
+
+3.调用getProperty()获取配置
+
+调用getProperty()获取配置时，如果key不存在，将返回null。我们还可以提供一个默认值，这样，当key不存在的时候，就返回默认值
+
+(4)也可以从classpath读取.properties文件，因为load(InputStream)方法接收一个InputStream实例，表示一个字节流，它不一定是文件流，也可以是从jar包中读取的资源流：
+
+Properties props = new Properties();
+
+props.load(getClass().getResourceAsStream("/common/setting.properties"));
+
+(5)读写Properties时，注意仅使用getProperty()和setProperty()方法，不要调用继承而来的get()和put()等方法
+
+(6)如果通过setProperty()修改了Properties实例，可以把配置写入文件，以便下次启动时获得最新配置。写入配置文件使用store()方法：
+
+Properties props = new Properties();
+
+props.setProperty("url", "http://www.liaoxuefeng.com");
+
+props.setProperty("language", "Java");
+
+props.store(new FileOutputStream("C:\\conf\\setting.properties"), "这是写入的properties注释");
+
+## 使用Set
+
 (1)
 
 (2)
 
 (3)
 
-## 使用Properties
+## 使用Queue
+
+(1)
+
+(2)
+
+(3)
+
+## 使用PriorityQueue
+
+(1)
+
+(2)
+
+(3)
+
+## 使用Deque
+
+(1)
+
+(2)
+
+(3)
+
+## 使用Stack
