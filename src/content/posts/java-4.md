@@ -169,7 +169,7 @@ equals()用到的用于比较的每一个字段，都必须在hashCode()中用�
 
 (2)用Properties读取配置文件非常简单。Java默认配置文件以.properties为扩展名，每行以key=value表示，以#课开头的是注释。以下是一个典型的配置文件：
 
-# setting.properties
+ //setting.properties
 
 last_open_file=/data/hello.txt
 
@@ -326,4 +326,3 @@ Collections还提供了一组方法把可变集合封装成不可变集合：
 封装成不可变Map：Map<K, V> unmodifiableMap(Map<? extends K, ? extends V> m)
 
 代码：List<String> immutable = Collections.unmodifiableList(mutable);
-
