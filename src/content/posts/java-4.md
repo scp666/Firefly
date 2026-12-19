@@ -205,34 +205,125 @@ props.store(new FileOutputStream("C:\\conf\\setting.properties"), "这是写入�
 
 ## 使用Set
 
-(1)
+(1)如果我们只需要存储不重复的key，并不需要存储映射的value，那么就可以使用Set
 
-(2)
+Set用于存储不重复的元素集合，它主要提供以下几个方法：
 
-(3)
+将元素添加进Set<E>：boolean add(E e)
+
+将元素从Set<E>删除：boolean remove(Object e)
+
+判断是否包含元素：boolean contains(Object e)
+
+(2)因为放入Set的元素和Map的key类似，都要正确实现equals()和hashCode()方法，否则该元素无法正确地放入Set
+
+(3)遍历SortedSet按照元素的排序顺序遍历，也可以自定义排序算法
 
 ## 使用Queue
 
-(1)
+(1)队列（Queue）是一种经常使用的集合。Queue实际上是实现了一个先进先出（FIFO：First In First Out）的有序表。它和List的区别在于，List可以在任意位置添加和删除元素，而Queue只有两个操作：1.把元素添加到队列末尾；2.从队列头部取出元素。
 
-(2)
+(2)Queue定义了以下几个方法：
 
-(3)
+int size()：获取队列长度；
+
+boolean add(E)/boolean offer(E)：添加元素到队尾；
+
+E remove()/E poll()：获取队首元素并从队列中删除；
+
+E element()/E peek()：获取队首元素但并不从队列中删除
+![操作失败时的返回值](/uploads/2026-12/image-13.png)
+
+(3)不要把null添加到队列中，否则poll()方法返回null时，很难确定是取到了null元素还是队列为空
 
 ## 使用PriorityQueue
 
-(1)
+(1)PriorityQueue和Queue的区别在于，它的出队顺序与元素的优先级有关，对PriorityQueue调用remove()或poll()方法，返回的总是优先级最高的元素。要使用PriorityQueue，我们就必须给每个元素定义“优先级”
 
-(2)
-
-(3)
+(2)PriorityQueue默认按元素比较的顺序排序（必须实现Comparable接口），也可以通过Comparator自定义排序算法（元素就不必实现Comparable接口）
 
 ## 使用Deque
 
-(1)
-
-(2)
-
-(3)
+Java集合提供了接口Deque来实现一个双端队列，它的功能是：既可以添加到队尾，也可以添加到队首；既可以从队首获取，又可以从队尾获取。
+![Deque方法](/uploads/2026-12/image-14.png)
 
 ## 使用Stack
+
+(1)Stack是这样一种数据结构：只能不断地往Stack中压入（push）元素，最后进去的必须最早弹出（pop）来
+
+(2)在Java中，我们用Deque可以实现Stack的功能：
+
+把元素压栈：push(E)/addFirst(E)；
+
+把栈顶的元素“弹出”：pop()/removeFirst()；
+
+取栈顶元素但不弹出：peek()/peekFirst()
+
+## 使用Iterator
+
+(1)通过Iterator对象遍历集合的模式称为迭代器,使用迭代器的好处在于，调用方总是以统一的方式遍历各种集合类型，而不必关心它们内部的存储结构
+
+(2)如果我们自己编写了一个集合类，想要使用for each循环，只需满足以下条件：
+
+集合类实现Iterable接口，该接口要求返回一个Iterator对象；
+
+用Iterator对象迭代集合内部数据
+
+这里的关键在于，集合类通过调用iterator()方法，返回一个Iterator对象，这个对象必须自己知道如何遍历该集合
+
+(3)Java提供了标准的迭代器模型，即集合类实现java.util.Iterable接口，返回java.util.Iterator实例
+
+## 使用Collections
+
+Collections是JDK提供的工具类，同样位于java.util包中。它提供了一系列静态方法，能更方便地操作各种集合
+
+### 创建空集合
+
+对于旧版的JDK，可以使用Collections提供的一系列方法来创建空集合：
+
+创建空List：List<T> emptyList()
+
+创建空Map：Map<K, V> emptyMap()
+
+创建空Set：Set<T> emptySet()
+
+要注意到返回的空集合是不可变集合，无法向其中添加或删除元素。
+
+新版的JDK≥9可以直接使用List.of()、Map.of()、Set.of()来创建空集合。
+
+### 创建单元素集合
+
+对于旧版的JDK，Collections提供了一系列方法来创建一个单元素集合：
+
+创建一个元素的List：List<T> singletonList(T o)
+
+创建一个元素的Map：Map<K, V> singletonMap(K key, V value)
+
+创建一个元素的Set：Set<T> singleton(T o)
+
+要注意到返回的单元素集合也是不可变集合，无法向其中添加或删除元素。
+
+新版的JDK≥9可以直接使用List.of(T...)、Map.of(T...)、Set.of(T...)来创建任意个元素的集合。
+
+### 排序
+
+Collections可以对List进行排序。因为排序会直接修改List元素的位置，因此必须传入可变List:  Collections.sort(list);
+
+### 洗牌
+
+Collections提供了洗牌算法，即传入一个有序的List，可以随机打乱List内部元素的顺序，效果相当于让计算机洗牌: 
+
+Collections.shuffle(list);
+
+### 不可变集合
+
+Collections还提供了一组方法把可变集合封装成不可变集合：
+
+封装成不可变List：List<T> unmodifiableList(List<? extends T> list)
+
+封装成不可变Set：Set<T> unmodifiableSet(Set<? extends T> set)
+
+封装成不可变Map：Map<K, V> unmodifiableMap(Map<? extends K, ? extends V> m)
+
+代码：List<String> immutable = Collections.unmodifiableList(mutable);
+
