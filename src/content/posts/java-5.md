@@ -94,16 +94,71 @@ LocalDateTime ldt = zdt.toLocalDateTime();
 
 ## DateTimeFormatter
 
-(1)
+(1)使用LocalDateTime或ZonedDateTime时，我们要进行格式化显示，就要使用DateTimeFormatter，DateTimeFormatter可以只创建一个实例，到处引用
 
-(2)
+(2)创建DateTimeFormatter时，我们仍然通过传入格式化字符串实现：
 
-(3)
+DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+
+另一种创建DateTimeFormatter的方法是，传入格式化字符串时，同时指定Locale：
+
+DateTimeFormatter formatter = DateTimeFormatter.ofPattern("E, yyyy-MMMM-dd HH:mm", Locale.US);
+
+(3)当我们直接调用System.out.println()对一个ZonedDateTime或者LocalDateTime实例进行打印的时候，实际上，调用的是它们的toString()方法，默认的toString()方法显示的字符串就是按照ISO 8601格式显示的，我们可以通过DateTimeFormatter预定义的几个静态变量来引用：
+
+var ldt = LocalDateTime.now();
+
+System.out.println(DateTimeFormatter.ISO_DATE.format(ldt));
+
+System.out.println(DateTimeFormatter.ISO_DATE_TIME.format(ldt));
 
 ## Instant
 
-(1)
+(1)我们已经讲过，计算机存储的当前时间，本质上只是一个不断递增的整数。Java提供的System.currentTimeMillis()返回的就是以毫秒表示的当前时间戳。
 
-(2)
+这个当前时间戳在java.time中以Instant类型表示，我们用Instant.now()获取当前时间戳，效果和System.currentTimeMillis()类似：
+![](/uploads/2026-12/image-31.png)
 
-(3)
+(2)既然Instant就是时间戳，那么，给它附加上一个时区，就可以创建出ZonedDateTime：
+
+// 以指定时间戳创建Instant:
+
+Instant ins = Instant.ofEpochSecond(1568568760);
+
+ZonedDateTime zdt = ins.atZone(ZoneId.systemDefault());
+
+System.out.println(zdt); // 2019-09-16T01:32:40+08:00[Asia/Shanghai]
+
+可见，对于某一个时间戳，给它关联上指定的ZoneId，就得到了ZonedDateTime，继而可以获得了对应时区的LocalDateTime。
+
+所以，LocalDateTime，ZoneId，Instant，ZonedDateTime和long都可以互相转换，转换的时候，只需要留意long类型以毫秒还是秒为单位即可
+
+## 旧API转新API
+
+如果要把旧式的Date或Calendar转换为新API对象，可以通过toInstant()方法转换为Instant对象，再继续转换为ZonedDateTime：
+![](/uploads/2026-12/image-32.png)
+
+从上面的代码还可以看到，旧的TimeZone提供了一个toZoneId()，可以把自己变成新的ZoneId
+
+## 新API转旧API
+
+如果要把新的ZonedDateTime转换为旧的API对象，只能借助long型时间戳做一个“中转”：
+![](/uploads/2026-12/image-33.png)
+
+从上面的代码还可以看到，新的ZoneId转换为旧的TimeZone，需要借助ZoneId.getId()返回的String完成。
+
+## 在数据库中存储日期和时间
+
+在数据库中，也存在几种日期和时间类型：
+
+DATETIME：表示日期和时间；
+
+DATE：仅表示日期；
+
+TIME：仅表示时间；
+
+TIMESTAMP：和DATETIME类似，但是数据库会在创建或者更新记录的时候同时修改TIMESTAMP
+![](/uploads/2026-12/image-34.png)
+
+通过存储一个long型时间戳，我们可以编写一个timestampToString()的方法，非常简单地为不同用户以不同的偏好来显示不同的本地时间：
+![](/uploads/2026-12/image-35.png)
