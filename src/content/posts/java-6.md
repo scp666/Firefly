@@ -55,24 +55,40 @@ assertArrayEquals(): 期待结果为数组并与期望数组每个元素的值�
 
 ## 异常测试
 
-(1)
+测试异常可以使用assertThrows()，期待捕获到指定类型的异常；
 
-(2)
-
-(3)
+对可能发生的每种类型的异常都必须进行测试
+![](/uploads/2026-12/image-37.png)
 
 ## 条件测试
 
-(1)
+(1)在运行测试的时候，有些时候，我们需要排出某些@Test方法，不要让它运行，这时，我们就可以给它标记一个@Disabled,加上@Disabled，JUnit仍然识别出这是个测试方法，只是暂时不运行。它会在测试结果中显示,类似@Disabled这种注解就称为条件测试（Conditional Test），JUnit根据不同的条件注解，决定是否运行当前的@Test方法
 
-(2)
+(2)常用的条件测试:
 
-(3)
+不在Windows平台执行的测试，可以加上@DisabledOnOs(OS.WINDOWS)
+
+只能在Java 9或更高版本执行的测试，可以加上@DisabledOnJre(JRE.JAVA_8)
+
+只能在64位操作系统上执行的测试，可以用@EnabledIfSystemProperty判断
+
+需要传入环境变量DEBUG=true才能执行的测试，可以用@EnabledIfEnvironmentVariable
+
 
 ## 参数化测试
 
-(1)
+(1)如果待测试的输入和输出是一组数据，可以把测试数据组织起来，用不同的测试数据调用相同的测试方法，这就是参数化测试。
 
-(2)
+参数化测试和普通测试稍微不同的地方在于，一个测试方法需要接收至少一个参数，然后，传入一组参数反复运行。
 
-(3)
+(2)JUnit提供了一个@ParameterizedTest注解，用来进行参数化测试
+
+(3)参数传入:
+
+最简单的方法是通过@MethodSource注解，它允许我们编写一个同名的静态方法来提供测试参数
+
+另一种传入测试参数的方法是使用@CsvSource，它的每一个字符串表示一行，一行包含的若干参数用,分隔
+
+如果有成百上千的测试输入，那么，直接写@CsvSource就很不方便。这个时候，我们可以把测试数据提到一个独立的CSV文件中，然后标注上@CsvFileSource
+
+JUnit只在classpath中查找指定的CSV文件，因此，test-xxx.csv这个文件要放到test目录下
