@@ -2,7 +2,7 @@ import type { CommentConfig } from "../types/commentConfig";
 
 export const commentConfig: CommentConfig = {
 	// 评论系统类型: none, twikoo, waline, giscus, disqus, artalk，默认为none，即不启用评论系统
-	type: "none",
+	type: "giscus",
 
 	//twikoo评论系统配置
 	twikoo: {
@@ -60,7 +60,7 @@ export const commentConfig: CommentConfig = {
 		// 设置 Giscus 评论系统分类
 		category: "Announcements",
 		// 获取 Giscus 评论系统分类ID
-		categoryId: "",
+		categoryId: "DIC_kwDOWRbI1M4DN_xQ",
 		// 获取 Giscus 评论系统映射方式，pathname 按页面路径映射，每个页面独立讨论
 		mapping: "pathname",
 		// 获取 Giscus 评论系统严格模式
