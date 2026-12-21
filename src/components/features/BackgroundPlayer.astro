@@ -77,6 +77,9 @@ const tLoadError = i18n(I18nKey.videoLoadError);
 
 		if (!video) return;
 
+		// 单个视频时自动循环播放（多个视频由 ended 事件切换下一首）
+		if (!isMultiple) video.loop = true;
+
 		// 防止 is:inline 脚本重复注册监听器（Swup 导航会重新执行脚本）
 		if (video.getAttribute("data-player-init")) return;
 		video.setAttribute("data-player-init", "true");
