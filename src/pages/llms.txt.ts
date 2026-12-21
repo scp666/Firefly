@@ -22,12 +22,6 @@ const KEY_PAGES: KeyPage[] = [
 	{ labelKey: I18nKey.archive, path: "/archive/" },
 	{ labelKey: I18nKey.about, path: "/about/" },
 	{
-		labelKey: I18nKey.friends,
-		path: "/friends/",
-		descKey: I18nKey.friendsDescription,
-		pageKey: "friends",
-	},
-	{
 		labelKey: I18nKey.guestbook,
 		path: "/guestbook/",
 		descKey: I18nKey.guestbookDescription,

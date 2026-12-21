@@ -20,8 +20,6 @@ export const registry = [
 	// ── 内容与页面 ─────────────────────────────────────────
 	{ key: "dynamicConfig", file: "dynamicConfig.ts", exportName: "dynamicConfig", label: "动态页", group: "内容与页面" },
 	{ key: "galleryConfig", file: "galleryConfig.ts", exportName: "galleryConfig", label: "相册", group: "内容与页面" },
-	{ key: "friendsPageConfig", file: "friendsConfig.ts", exportName: "friendsPageConfig", label: "友链页设置", group: "内容与页面" },
-	{ key: "friendsConfig", file: "friendsConfig.ts", exportName: "friendsConfig", label: "友链列表", group: "内容与页面" },
 	{ key: "sponsorConfig", file: "sponsorConfig.ts", exportName: "sponsorConfig", label: "打赏", group: "内容与页面" },
 	{ key: "booknavPageConfig", file: "booknavConfig.ts", exportName: "booknavPageConfig", label: "书签页设置", group: "内容与页面" },
 	{ key: "booknavConfig", file: "booknavConfig.ts", exportName: "booknavConfig", label: "书签导航数据", group: "内容与页面" },

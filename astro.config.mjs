@@ -248,9 +248,6 @@ export default defineConfig({
 				if (pathname.startsWith("/gallery/") && !siteConfig.pages.gallery) {
 					return false;
 				}
-				if (pathname === "/friends/" && !siteConfig.pages.friends) {
-					return false;
-				}
 				if (pathname === "/guestbook/" && !siteConfig.pages.guestbook) {
 					return false;
 				}

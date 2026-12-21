@@ -82,11 +82,6 @@ export const ko: Translation = {
 	[Key.commentNotConfigured]: "댓글 시스템이 설정되지 않았습니다",
 	[Key.guestbookCommentHint]:
 		"설정 파일에서 댓글 시스템을 아직 활성화하지 않았습니다. 활성화하면 방문자가 이곳에 메시지를 남길 수 있습니다",
-	[Key.friends]: "친구",
-	[Key.friendsDescription]:
-		"여기는 제 친구들입니다. 방문하여 서로 교류해 보세요",
-	[Key.searchFriends]: "친구 검색...",
-	[Key.friendsEmpty]: "아직 친구가 없습니다.",
 	[Key.booknav]: "북마크 모음",
 	[Key.booknavDescription]: "유용한 사이트를 카테고리별로 모았습니다.",
 	[Key.searchBooknav]: "북마크 검색...",

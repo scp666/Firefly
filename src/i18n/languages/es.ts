@@ -82,11 +82,6 @@ export const es: Translation = {
 	[Key.commentNotConfigured]: "Sistema de comentarios no configurado",
 	[Key.guestbookCommentHint]:
 		"Aún no has activado el sistema de comentarios en el archivo de configuración. Cuando lo actives, los visitantes podrán dejar mensajes aquí",
-	[Key.friends]: "Amigos",
-	[Key.friendsDescription]:
-		"Estos son mis amigos: visita sus sitios y conócelos",
-	[Key.searchFriends]: "Buscar amigos...",
-	[Key.friendsEmpty]: "Aún no hay amigos.",
 	[Key.booknav]: "Marcadores",
 	[Key.booknavDescription]:
 		"Una selección de sitios útiles, organizados por categorías.",

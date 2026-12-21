@@ -87,7 +87,7 @@ export type SiteConfig = {
 	// 页面开关配置
 	pages: {
 		booknav: boolean; // 书签导航页面开关
-		friends: boolean; // 友链页面开关
+		friends?: boolean; // 友链功能已移除，字段仅为兼容旧配置保留，不再生效
 		sponsor: boolean; // 打赏页面开关
 		guestbook: boolean; // 留言板页面开关
 		bangumi: boolean;

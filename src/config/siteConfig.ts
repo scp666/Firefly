@@ -10,8 +10,6 @@ const SITE_LANG = resolveSiteLang("zh_CN");
 const pages = resolvePageToggles({
 	// ── 社交 (Social) ──────────────────────────────────
 
-	// 友链页面开关
-	friends: true,
 	// 留言板页面开关，需要配置评论系统
 	guestbook: true,
 
