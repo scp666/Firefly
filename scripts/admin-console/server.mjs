@@ -115,17 +115,43 @@ function writeFileAtomic(absPath, content) {
 
 /* ───────────── Git 辅助 ───────────── */
 
+// 本机 git 不在 PATH 中（常见于 Windows 便携安装），这里按候选路径解析可执行文件
+const GIT_CANDIDATES = [
+	process.env.GIT_BIN,
+	"E:\\Git\\cmd\\git.exe",
+	"C:\\Program Files\\Git\\cmd\\git.exe",
+	"C:\\Program Files (x86)\\Git\\cmd\\git.exe",
+].filter(Boolean);
+
+let gitBin = null;
+
+function resolveGitBin() {
+	if (gitBin) return gitBin;
+	gitBin = GIT_CANDIDATES.find((p) => fs.existsSync(p)) || "git";
+	return gitBin;
+}
+
+// SSH 远程推送时避免交互式提示卡住（无 tty 环境下会一直等到超时）
+function gitEnv() {
+	const env = { ...process.env, GIT_TERMINAL_PROMPT: "0" };
+	const key = path.join(process.env.USERPROFILE || "", ".ssh", "id_ed25519");
+	if (process.env.USERPROFILE && fs.existsSync(key)) {
+		env.GIT_SSH_COMMAND = `ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -i "${key}"`;
+	}
+	return env;
+}
+
 function gitRun(args, timeout = 120000) {
 	return new Promise((resolve) => {
 		execFile(
-			"git",
+			resolveGitBin(),
 			args,
 			{
 				cwd: PROJECT_ROOT,
 				windowsHide: true,
 				timeout,
 				maxBuffer: 20 * 1024 * 1024,
-				env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+				env: gitEnv(),
 			},
 			(err, stdout, stderr) => {
 				resolve({
