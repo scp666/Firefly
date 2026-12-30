@@ -1113,11 +1113,10 @@ export function adminConsole() {
 						}
 						const [owner, name] = repo.split("/");
 						if (!owner || !name) return sendJson(res, 400, { ok: false, error: "repo 格式错误" });
-						const query = `query($owner:String!,$name:String!,$catId:ID!){repository(owner:$owner,name:$name){discussionCategory(id:$catId){discussions(first:30,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{id title url createdAt locked comments(first:50){totalCount nodes{id author{login} body createdAt pinned}}}}}}}`;
+						const query = `query($owner:String!,$name:String!,$catId:ID!){repository(owner:$owner,name:$name){discussions(first:30,categoryId:$catId,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{id title url createdAt locked comments(first:50){totalCount nodes{id author{login} body createdAt pinned}}}}}}`;
 						const r = await ghGraphql(token, query, { owner, name, catId: categoryId });
 						if (!r.ok) return sendJson(res, 502, { ok: false, error: r.error });
-						const cat = r.data?.repository?.discussionCategory;
-						const discussions = cat?.discussions?.nodes || [];
+						const discussions = r.data?.repository?.discussions?.nodes || [];
 						return sendJson(res, 200, { ok: true, discussions });
 					}
 
