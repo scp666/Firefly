@@ -170,6 +170,35 @@ function brief(r) {
 	return { ok: r.ok, code: r.code, output: (r.stdout + r.stderr).trim() };
 }
 
+/* ───────────── GitHub GraphQL 代理（giscus 评论管理）───────────── */
+
+async function ghGraphql(token, query, variables = {}) {
+	try {
+		const res = await fetch("https://api.github.com/graphql", {
+			method: "POST",
+			headers: {
+				Authorization: `bearer ${token}`,
+				"Content-Type": "application/json",
+				"User-Agent": "firefly-admin-console",
+			},
+			body: JSON.stringify({ query, variables }),
+		});
+		const text = await res.text();
+		let json;
+		try {
+			json = JSON.parse(text);
+		} catch {
+			return { ok: false, error: `GitHub HTTP ${res.status}: ${text.slice(0, 300)}` };
+		}
+		if (json.errors) {
+			return { ok: false, error: json.errors.map((e) => e.message).join("; ") };
+		}
+		return { ok: true, data: json.data || {} };
+	} catch (e) {
+		return { ok: false, error: String(e && e.message ? e.message : e) };
+	}
+}
+
 /* ───────────── 内容创作辅助 ───────────── */
 
 function nowParts(tz) {
@@ -1047,6 +1076,92 @@ export function adminConsole() {
 							steps,
 							error: ok ? undefined : push.stderr.trim() || push.output || "git push 失败",
 						});
+					}
+
+					// ── 评论管理（giscus = GitHub Discussions）──
+					// 评论实际存储在 GitHub Discussions 中，通过 GraphQL 管理：
+					//   置顶/取消置顶评论(Pin/UnpinComment)、删除评论(DeleteDiscussionComment)、
+					//   锁定/解锁讨论(Lock/UnlockLockable，用作隐藏)、删除讨论(DeleteDiscussion)。
+					// GitHub Token 由用户在面板输入，仅通过本机 dev 服务转发到 api.github.com。
+
+					if (p === "/__admin/api/comments/config" && req.method === "GET") {
+						try {
+							const cfgFile = path.join(PROJECT_ROOT, "src/config/commentConfig.ts");
+							const src = fs.readFileSync(cfgFile, "utf8");
+							const pick = (re) => (src.match(re)?.[1] || "").trim().replace(/^["']|["']$/g, "");
+							return sendJson(res, 200, {
+								ok: true,
+								type: pick(/type:\s*["'](\w+)["']/),
+								repo: pick(/repo:\s*["']([^"']+)["']/),
+								repoId: pick(/repoId:\s*["']([^"']+)["']/),
+								category: pick(/category:\s*["']([^"']+)["']/),
+								categoryId: pick(/categoryId:\s*["']([^"']+)["']/),
+								mapping: pick(/mapping:\s*["']([^"']+)["']/),
+							});
+						} catch (e) {
+							return sendJson(res, 200, { ok: true, repo: "", categoryId: "" });
+						}
+					}
+
+					if (p === "/__admin/api/comments/list" && req.method === "POST") {
+						const b = await readJson(req).catch(() => ({}));
+						const token = String(b.token || "").trim();
+						const repo = String(b.repo || "").trim();
+						const categoryId = String(b.categoryId || "").trim();
+						if (!token || !repo || !categoryId) {
+							return sendJson(res, 400, { ok: false, error: "缺少 token / repo / categoryId" });
+						}
+						const [owner, name] = repo.split("/");
+						if (!owner || !name) return sendJson(res, 400, { ok: false, error: "repo 格式错误" });
+						const query = `query($owner:String!,$name:String!,$catId:ID!){repository(owner:$owner,name:$name){discussionCategory(id:$catId){discussions(first:30,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{id title url createdAt locked comments(first:50){totalCount nodes{id author{login} body createdAt pinned}}}}}}}}`;
+						const r = await ghGraphql(token, query, { owner, name, catId: categoryId });
+						if (!r.ok) return sendJson(res, 502, { ok: false, error: r.error });
+						const cat = r.data?.repository?.discussionCategory;
+						const discussions = cat?.discussions?.nodes || [];
+						return sendJson(res, 200, { ok: true, discussions });
+					}
+
+					if (p === "/__admin/api/comments/action" && req.method === "POST") {
+						const b = await readJson(req).catch(() => ({}));
+						const token = String(b.token || "").trim();
+						const action = String(b.action || "").trim();
+						const id = String(b.id || "").trim();
+						if (!token || !action || !id) {
+							return sendJson(res, 400, { ok: false, error: "缺少参数" });
+						}
+						let mutation = "";
+						let vars = {};
+						switch (action) {
+							case "pin":
+								mutation = `mutation($id:ID!){pinComment(input:{subjectId:$id}){pinnedComment{id}}}`;
+								vars = { id };
+								break;
+							case "unpin":
+								mutation = `mutation($id:ID!){unpinComment(input:{subjectId:$id}){unpinnedComment{id}}}`;
+								vars = { id };
+								break;
+							case "deleteComment":
+								mutation = `mutation($id:ID!){deleteDiscussionComment(input:{id:$id}){__typename}}`;
+								vars = { id };
+								break;
+							case "deleteDiscussion":
+								mutation = `mutation($id:ID!){deleteDiscussion(input:{id:$id}){__typename}}`;
+								vars = { id };
+								break;
+							case "lock":
+								mutation = `mutation($id:ID!){lockLockable(input:{lockableId:$id,reason:OFF_TOPIC}){lockedRecord{locked}}}`;
+								vars = { id };
+								break;
+							case "unlock":
+								mutation = `mutation($id:ID!){unlockLockable(input:{lockableId:$id}){unlockedRecord{locked}}}`;
+								vars = { id };
+								break;
+							default:
+								return sendJson(res, 400, { ok: false, error: `未知操作: ${action}` });
+						}
+						const r = await ghGraphql(token, mutation, vars);
+						if (!r.ok) return sendJson(res, 502, { ok: false, error: r.error });
+						return sendJson(res, 200, { ok: true });
 					}
 
 					// ── 上传文件（图片/音频/视频等）──
