@@ -1099,7 +1099,7 @@ export function adminConsole() {
 								mapping: pick(/mapping:\s*["']([^"']+)["']/),
 							});
 						} catch (e) {
-							return sendJson(res, 200, { ok: true, repo: "", categoryId: "" });
+							return sendJson(res, 200, { ok: false, error: String(e && e.message ? e.message : e) });
 						}
 					}
 

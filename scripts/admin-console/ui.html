@@ -2435,13 +2435,18 @@
 	async function loadCommentConfig() {
 		try {
 			const r = await (await fetch("/__admin/api/comments/config")).json();
-			if (r && r.ok) {
+			if (r && r.ok && r.repo && r.categoryId) {
 				cmState.repo = r.repo || "";
 				cmState.categoryId = r.categoryId || "";
-				$("cmMeta").textContent = `repo: ${cmState.repo || "—"}  |  分类: ${r.category || "—"}`;
+				$("cmMeta").textContent = `repo: ${cmState.repo}  |  分类: ${r.category || "—"}`;
+			} else {
+				const msg = (r && r.error) ? r.error : "未读取到 giscus 配置（请确认 src/config/commentConfig.ts 中已配置 giscus）";
+				$("cmMeta").textContent = msg;
+				$("cmMeta").style.color = "#c77";
 			}
 		} catch (e) {
-			console.error(e);
+			$("cmMeta").textContent = "配置接口请求失败：" + e.message;
+			$("cmMeta").style.color = "#c77";
 		}
 	}
 
