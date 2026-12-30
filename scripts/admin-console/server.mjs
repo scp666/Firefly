@@ -1113,10 +1113,12 @@ export function adminConsole() {
 						}
 						const [owner, name] = repo.split("/");
 						if (!owner || !name) return sendJson(res, 400, { ok: false, error: "repo 格式错误" });
-						const query = `query($owner:String!,$name:String!,$catId:ID!){repository(owner:$owner,name:$name){discussions(first:30,categoryId:$catId,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{id title url createdAt pinned locked comments(first:50){totalCount nodes{id author{login} body createdAt isAnswer}}}}}}`;
+						const query = `query($owner:String!,$name:String!,$catId:ID!){repository(owner:$owner,name:$name){discussions(first:30,categoryId:$catId,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{id title url createdAt locked comments(first:50){totalCount nodes{id author{login} body createdAt isAnswer}}}}pinnedDiscussions(first:100){nodes{id}}}}`;
 						const r = await ghGraphql(token, query, { owner, name, catId: categoryId });
 						if (!r.ok) return sendJson(res, 502, { ok: false, error: r.error });
 						const discussions = r.data?.repository?.discussions?.nodes || [];
+						const pinnedIds = new Set((r.data?.repository?.pinnedDiscussions?.nodes || []).map((n) => n.id));
+						for (const d of discussions) d.pinned = pinnedIds.has(d.id);
 						return sendJson(res, 200, { ok: true, discussions });
 					}
 
