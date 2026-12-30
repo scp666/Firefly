@@ -2500,8 +2500,18 @@
 			title.appendChild(a);
 			head.appendChild(title);
 			head.appendChild(el("span", "cm-badge", `${d.comments?.totalCount ?? 0} 评论`));
+			if (d.pinned) head.appendChild(el("span", "cm-badge", "已置顶"));
 			if (d.locked) head.appendChild(el("span", "cm-badge lock", "已锁定"));
 			const dacts = el("div", "cm-actions");
+			if (d.pinned) {
+				const ub = el("button", "btn small", "取消置顶");
+				ub.onclick = () => cmAction("unpinDiscussion", d.id);
+				dacts.appendChild(ub);
+			} else {
+				const pb = el("button", "btn small", "置顶");
+				pb.onclick = () => cmAction("pinDiscussion", d.id);
+				dacts.appendChild(pb);
+			}
 			if (d.locked) {
 				const btn = el("button", "btn small", "解锁");
 				btn.onclick = () => cmAction("unlock", d.id);
@@ -2524,23 +2534,23 @@
 				cwrap.appendChild(el("div", "empty", "暂无评论"));
 			}
 			for (const c of nodes) {
-				const row = el("div", "cm-comment" + (c.pinned ? " pinned" : ""));
+				const row = el("div", "cm-comment" + (c.isAnswer ? " pinned" : ""));
 				const av = el("div", "cm-avatar");
 				const body = el("div", "cm-body");
 				const meta = el("div", "cm-meta");
 				meta.appendChild(el("span", "", c.author?.login || "匿名"));
 				meta.appendChild(el("span", "", fmtTime(c.createdAt)));
-				if (c.pinned) meta.appendChild(el("span", "cm-badge", "置顶"));
+				if (c.isAnswer) meta.appendChild(el("span", "cm-badge", "答案"));
 				body.appendChild(meta);
 				body.appendChild(el("div", "cm-text", truncate(c.body, 300)));
 				const acts = el("div", "cm-actions");
-				if (c.pinned) {
-					const b = el("button", "btn small", "取消置顶");
-					b.onclick = () => cmAction("unpin", c.id);
+				if (c.isAnswer) {
+					const b = el("button", "btn small", "取消答案");
+					b.onclick = () => cmAction("unmarkAnswer", c.id);
 					acts.appendChild(b);
 				} else {
-					const b = el("button", "btn small", "置顶");
-					b.onclick = () => cmAction("pin", c.id);
+					const b = el("button", "btn small", "标记答案");
+					b.onclick = () => cmAction("markAnswer", c.id);
 					acts.appendChild(b);
 				}
 				const delc = el("button", "btn small", "删除评论");

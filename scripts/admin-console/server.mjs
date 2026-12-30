@@ -1113,7 +1113,7 @@ export function adminConsole() {
 						}
 						const [owner, name] = repo.split("/");
 						if (!owner || !name) return sendJson(res, 400, { ok: false, error: "repo 格式错误" });
-						const query = `query($owner:String!,$name:String!,$catId:ID!){repository(owner:$owner,name:$name){discussions(first:30,categoryId:$catId,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{id title url createdAt locked comments(first:50){totalCount nodes{id author{login} body createdAt pinned}}}}}}`;
+						const query = `query($owner:String!,$name:String!,$catId:ID!){repository(owner:$owner,name:$name){discussions(first:30,categoryId:$catId,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{id title url createdAt pinned locked comments(first:50){totalCount nodes{id author{login} body createdAt isAnswer}}}}}}`;
 						const r = await ghGraphql(token, query, { owner, name, catId: categoryId });
 						if (!r.ok) return sendJson(res, 502, { ok: false, error: r.error });
 						const discussions = r.data?.repository?.discussions?.nodes || [];
@@ -1131,12 +1131,20 @@ export function adminConsole() {
 						let mutation = "";
 						let vars = {};
 						switch (action) {
-							case "pin":
-								mutation = `mutation($id:ID!){pinComment(input:{subjectId:$id}){pinnedComment{id}}}`;
+							case "pinDiscussion":
+								mutation = `mutation($id:ID!){pinDiscussion(input:{discussionId:$id}){discussion{id pinned}}}`;
 								vars = { id };
 								break;
-							case "unpin":
-								mutation = `mutation($id:ID!){unpinComment(input:{subjectId:$id}){unpinnedComment{id}}}`;
+							case "unpinDiscussion":
+								mutation = `mutation($id:ID!){unpinDiscussion(input:{discussionId:$id}){discussion{id pinned}}}`;
+								vars = { id };
+								break;
+							case "markAnswer":
+								mutation = `mutation($id:ID!){markDiscussionCommentAsAnswer(input:{id:$id}){discussion{id}}}`;
+								vars = { id };
+								break;
+							case "unmarkAnswer":
+								mutation = `mutation($id:ID!){unmarkDiscussionCommentAsAnswer(input:{id:$id}){discussion{id}}}`;
 								vars = { id };
 								break;
 							case "deleteComment":
