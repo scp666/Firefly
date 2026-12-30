@@ -38,7 +38,9 @@
 	.search-wrap input {
 		width: 100%; padding: 8px 10px 8px 30px; border-radius: 9px; border: 1px solid var(--border);
 		background: var(--panel2); color: var(--text); font-size: 13px; outline: none;
+		-webkit-appearance: none; appearance: none;
 	}
+	.search-wrap input::-webkit-search-cancel-button { display: none; }
 	.search-wrap input:focus { border-color: var(--accent); }
 	.search-wrap svg { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); opacity: .5; }
 	.mod-list { flex: 1; overflow-y: auto; padding: 8px; }
@@ -378,7 +380,7 @@
 			<div class="brand"><span class="dot"></span> Firefly 配置控制台 <small>dev</small></div>
 			<div class="search-wrap">
 				<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-				<input id="search" type="text" placeholder="搜索模块 / 字段…" autocomplete="off" />
+				<input id="search" type="search" name="search" placeholder="搜索模块 / 字段…" autocomplete="off" data-form-type="other" />
 			</div>
 		</div>
 		<div class="create-bar">
@@ -503,13 +505,12 @@
 			<span class="m-title">评论管理（giscus / GitHub Discussions）</span>
 			<div class="spacer"></div>
 			<button class="btn ghost small" id="commentRefresh">刷新</button>
-			<button class="btn ghost small" id="cmCreateTest">创建测试讨论</button>
 			<button class="btn ghost icon" id="commentClose">✕</button>
 		</header>
 		<div class="form-body">
 			<div class="comment-settings">
 				<label>GitHub Token（repo 权限，仅本机 localStorage，不上传）
-					<input id="cmToken" type="password" autocomplete="off" placeholder="ghp_..." />
+					<input id="cmToken" type="password" name="token" autocomplete="new-password" placeholder="ghp_..." data-form-type="other" />
 				</label>
 				<button class="btn small" id="cmSaveToken">保存 Token</button>
 				<a href="https://github.com/settings/tokens" target="_blank" rel="noopener">去申请</a>
@@ -2600,7 +2601,6 @@
 		toast("Token 已保存到本机", "ok");
 	});
 	$("commentRefresh").addEventListener("click", loadComments);
-	$("cmCreateTest").addEventListener("click", () => cmAction("createDiscussion"));
 
 	loadModules().catch((e) => {
 		$("modList").innerHTML = "";
