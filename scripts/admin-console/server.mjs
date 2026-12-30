@@ -1127,12 +1127,20 @@ export function adminConsole() {
 						const token = String(b.token || "").trim();
 						const action = String(b.action || "").trim();
 						const id = String(b.id || "").trim();
-						if (!token || !action || !id) {
+						if (!token || !action) {
 							return sendJson(res, 400, { ok: false, error: "缺少参数" });
 						}
 						let mutation = "";
 						let vars = {};
 						switch (action) {
+							case "createDiscussion": {
+								const repoId = String(b.repoId || "").trim();
+								const catId = String(b.categoryId || "").trim();
+								if (!repoId || !catId) return sendJson(res, 400, { ok: false, error: "缺少 repoId / categoryId" });
+								mutation = `mutation($repoId:ID!,$catId:ID!,$title:String!,$body:String!){createDiscussion(input:{repositoryId:$repoId,categoryId:$catId,title:$title,body:$body}){discussion{id url title}}}`;
+								vars = { repoId, catId, title: "（控制台测试讨论，可删除）", body: "This is a test discussion created by the admin console for verifying write permissions. Safe to delete." };
+								break;
+							}
 							case "pinDiscussion":
 								mutation = `mutation($id:ID!){pinDiscussion(input:{discussionId:$id}){discussion{id pinned}}}`;
 								vars = { id };

@@ -503,6 +503,7 @@
 			<span class="m-title">评论管理（giscus / GitHub Discussions）</span>
 			<div class="spacer"></div>
 			<button class="btn ghost small" id="commentRefresh">刷新</button>
+			<button class="btn ghost small" id="cmCreateTest">创建测试讨论</button>
 			<button class="btn ghost icon" id="commentClose">✕</button>
 		</header>
 		<div class="form-body">
@@ -2430,13 +2431,14 @@
 	});
 
 	/* ── 评论管理（giscus / GitHub Discussions）── */
-	const cmState = { token: localStorage.getItem("cm_gh_token") || "", repo: "", categoryId: "" };
+	const cmState = { token: localStorage.getItem("cm_gh_token") || "", repo: "", repoId: "", categoryId: "" };
 
 	async function loadCommentConfig() {
 		try {
 			const r = await (await fetch("/__admin/api/comments/config")).json();
 			if (r && r.ok && r.repo && r.categoryId) {
 				cmState.repo = r.repo || "";
+				cmState.repoId = r.repoId || "";
 				cmState.categoryId = r.categoryId || "";
 				$("cmMeta").textContent = `repo: ${cmState.repo}  |  分类: ${r.category || "—"}`;
 			} else {
@@ -2569,11 +2571,13 @@
 
 	async function cmAction(action, id) {
 		const token = ($("cmToken").value || "").trim();
+		const body = { token, action, id };
+		if (action === "createDiscussion") { body.repoId = cmState.repoId; body.categoryId = cmState.categoryId; }
 		try {
 			const r = await (await fetch("/__admin/api/comments/action", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ token, action, id }),
+				body: JSON.stringify(body),
 			})).json();
 			if (!r.ok) throw new Error(r.error || "操作失败");
 			toast("操作成功", "ok");
@@ -2596,6 +2600,7 @@
 		toast("Token 已保存到本机", "ok");
 	});
 	$("commentRefresh").addEventListener("click", loadComments);
+	$("cmCreateTest").addEventListener("click", () => cmAction("createDiscussion"));
 
 	loadModules().catch((e) => {
 		$("modList").innerHTML = "";
